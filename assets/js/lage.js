@@ -1,13 +1,11 @@
-/* LV Kommunal – Einsatzlage (ersetzt das Glätte-Radar, 24.11.2026).
-   Liest eine kleine JSON-Datei mit dem Stand aus der GPS-App und dem
-   Winterdienst-Wetterdienst und zeigt daraus:
-     - ob gerade ein Einsatz läuft,
-     - wie viele Fahrzeuge unterwegs sind, nach Orten,
-     - wo sie ungefähr sind (Karte ohne Zoom, seit 17.12.2026),
-     - die Einsatzwahrscheinlichkeit der nächsten Nächte.
-   In der Vorschau kommen Beispieldaten aus assets/daten/lage.json. Live liefert
-   später ein Skript auf dem Server dieselbe Struktur (z. B. lage.php), das die
-   App abfragt. Der API-Schlüssel bleibt dabei auf dem Server.
+/* LV Kommunal – Einsatzlage als Winterkarte (17.12.2026).
+   Zeigt, ob gerade ein Einsatz läuft, wie viele Fahrzeuge wo unterwegs sind und
+   wie wahrscheinlich ein Einsatz in den nächsten Nächten ist.
+
+   Datenquelle: kleine JSON-Datei. In der Vorschau Beispieldaten aus
+   assets/daten/lage.json. Live liefert später ein Skript auf dem Server dieselbe
+   Struktur (z. B. lage.php), das die App von LV abfragt. Der Schlüssel bleibt
+   auf dem Server.
 
    WICHTIG: Verzögern und Runden passiert auf dem Server, nie hier im Browser.
    Was in dieser Datei ankommt, kann jeder Besucher im Klartext lesen. Deshalb
@@ -19,16 +17,21 @@
      "verzoegerung": 15,                          (Minuten, nur für den Hinweistext)
      "einsatz": "laeuft" | "bereitschaft" | "keiner", "seit": "02:40",
      "fahrzeuge": { "unterwegs": 17, "gesamt": 29 },
-     "gebiete": [ { "name": "Taunusstein", "unterwegs": 5 }, ... ],
+     "gebiete": [ { "name": "Taunusstein", "unterwegs": 4 }, ... ],
      "standorte": [ [50.14, 8.16], ... ],         (Breite auf 0,02°, Länge auf 0,03° gerundet, rund 2 km)
-     "prognose": [ { "tag": "Heute Nacht", "prozent": 80, "text": "Reifglätte ab 3 Uhr" }, ... ] } */
+     "prognose": [ { "tag": "Heute Nacht", "prozent": 80, "text": "Reifglätte ab 3 Uhr" }, ... ] }
+
+   Karte: assets/img/lage-relief.webp (Höhendaten) und assets/daten/lage-karte.json
+   (Straßen und Flüsse aus OpenStreetMap), beides liegt auf dem eigenen Server.
+   Jedes Fahrzeug wird auf die nächste größere Straße gesetzt und pendelt dort
+   im Rahmen der Rundung. Die Bewegung ist also angedeutet, keine Ortung. */
 (function () {
   "use strict";
   var box = document.getElementById("lage");
-  var aus = document.getElementById("lage-inhalt");
-  var standEl = document.getElementById("lage-stand");
+  if (!box && !document.getElementById("hero-live")) return;
   var QUELLE = (box && box.getAttribute("data-quelle")) || "assets/daten/lage.json";
-  var gebiet = box ? (box.getAttribute("data-gebiet") || "") : "";
+  var heimat = box ? (box.getAttribute("data-gebiet") || "") : "";
+  var $ = function (id) { return document.getElementById(id); };
 
   function esc(t) {
     return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) {
@@ -40,141 +43,323 @@
     bereitschaft: { schl: "gering",  wort: "Bereitschaft",  hero: "Winterdienst in Bereitschaft" },
     keiner:       { schl: "keins",   wort: "Kein Einsatz",  hero: "Aktuell kein Einsatz" }
   };
+  /* Name, Breite, Länge, Seite der Beschriftung */
+  var ORTE = [
+    ["Taunusstein", 50.1430, 8.1530, "r"], ["Idstein", 50.2189, 8.2704, "r"], ["Bad Schwalbach", 50.1408, 8.0703, "l"],
+    ["Bad Camberg", 50.2985, 8.2669, "r"], ["Wiesbaden", 50.0826, 8.2400, "r"], ["Limburg", 50.3833, 8.0667, "r"],
+    ["Mainz", 49.9929, 8.2473, "r"], ["Frankfurt", 50.1109, 8.6821, "o"], ["Offenbach", 50.0956, 8.7761, "u"]
+  ];
 
   function uhrzeit(iso) {
     var d = new Date(iso);
-    if (isNaN(d)) return "–";
-    return d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr";
+    return isNaN(d) ? "–" : d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr";
   }
 
-  /* Karte mit festem Ausschnitt. Absichtlich ohne Straßen und ohne Zoom, damit
-     niemand einen Standort genauer ablesen kann, als er geliefert wird. */
-  var ORTE = [                                /* Name, Breite, Länge, Seite der Beschriftung */
-    ["Taunusstein", 50.1430, 8.1530, "rechts"], ["Idstein", 50.2189, 8.2704, "rechts"], ["Bad Schwalbach", 50.1408, 8.0703, "unten"],
-    ["Bad Camberg", 50.2985, 8.2669, "rechts"], ["Wiesbaden", 50.0826, 8.2400, "rechts"], ["Limburg", 50.3833, 8.0667, "rechts"],
-    ["Mainz", 49.9929, 8.2473, "rechts"], ["Frankfurt", 50.1109, 8.6821, "oben"], ["Offenbach", 50.0956, 8.7761, "unten"]
-  ];
-  var RHEIN = [[49.96, 7.89], [50.0, 7.96], [50.0281, 8.05], [50.04, 8.14], [50.035, 8.21], [50.0, 8.27], [49.93, 8.34]];
-  var KB = 520, KH = 450, M = 900;            /* Breite, Höhe, Pixel je Breitengrad */
-  function pos(lat, lon) {
-    return { x: KB / 2 + (lon - 8.405) * 0.641 * M, y: KH / 2 - (lat - 50.185) * M };
-  }
-  var WAGEN = '<rect x="-12" y="-8.5" width="24" height="17" rx="5.5" fill="#FFB01F" stroke="#0A1822" stroke-width="1.5"/>' +
-    '<path d="M-8 -3.5h8v6h-8zM1.5 -1.5h3.2l2.3 2.2v1.8h-5.5z" fill="#0A1822"/>' +
-    '<circle cx="-5" cy="3.6" r="1.7" fill="#0A1822"/><circle cx="4" cy="3.6" r="1.7" fill="#0A1822"/>';
-
-  function karte(d) {
-    if (!d.standorte || !d.standorte.length) return "";
-    var svg = '<svg class="lage-karte" viewBox="0 0 ' + KB + " " + KH + '" role="img" aria-label="Übersichtskarte zwischen Limburg, Mainz und Offenbach mit ' +
-      d.standorte.length + ' Fahrzeugen an ungefähren Standorten. Die Anzahl je Ort steht in der Liste darunter.">' +
-      '<path d="' + RHEIN.map(function (p, i) { var q = pos(p[0], p[1]); return (i ? "L" : "M") + q.x.toFixed(1) + " " + q.y.toFixed(1); }).join(" ") +
-      '" fill="none" stroke="#5CC8F2" stroke-opacity=".22" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>';
-    ORTE.forEach(function (o) {
-      var q = pos(o[1], o[2]), rechts = o[3] === "rechts";
-      svg += '<circle cx="' + q.x.toFixed(1) + '" cy="' + q.y.toFixed(1) + '" r="4.5" fill="#5CC8F2"/>' +
-        '<text x="' + (q.x + (rechts ? 11 : 0)).toFixed(1) + '" y="' + (q.y + (rechts ? 5 : o[3] === "oben" ? -12 : 23)).toFixed(1) +
-        '" text-anchor="' + (rechts ? "start" : "middle") + '" fill="' + (o[0] === gebiet ? "#5CC8F2" : "#FFFFFF") + '">' + esc(o[0]) + "</text>";
-    });
-    return svg + d.standorte.map(function () { return "<g>" + WAGEN + "</g>"; }).join("") + "</svg>";
-  }
-
-  /* Fahrzeuge setzen. Sie weichen Ortspunkten, Namen und einander aus, die
-     Standorte sind ohnehin nur ungefähr. */
-  function setzeFahrzeuge(wurzel, standorte) {
-    var fest = [];
-    wurzel.querySelectorAll(".lage-karte > text").forEach(function (t) {   /* Namen im Rahmen halten */
-      var b = t.getBBox(), x = +t.getAttribute("x");
-      if (b.x < 8) t.setAttribute("x", x + 8 - b.x);
-      else if (b.x + b.width > KB - 8) t.setAttribute("x", x - (b.x + b.width - KB + 8));
-    });
-    wurzel.querySelectorAll(".lage-karte > circle, .lage-karte > text").forEach(function (e) {
-      var b = e.getBBox();
-      if (b.width) fest.push({ x: b.x + b.width / 2, y: b.y + b.height / 2, w: b.width / 2, h: b.height / 2 });
-    });
-    function frei(x, y) {
-      return x >= 16 && x <= KB - 16 && y >= 13 && y <= KH - 13 && !fest.some(function (f) {
-        return Math.abs(f.x - x) < f.w + 13 && Math.abs(f.y - y) < f.h + 10;
-      });
-    }
-    /* Je Fahrzeug der nächste freie Platz, in wachsenden Kreisen gesucht */
-    var ps = standorte.map(function (s) {
-      var q = pos(s[0], s[1]), p = null;
-      for (var r = 0; r <= 160 && !p; r += 3) {
-        for (var w = 0; w < (r ? 24 : 1) && !p; w++) {
-          var x = q.x + r * Math.cos(w * Math.PI / 12), y = q.y + r * Math.sin(w * Math.PI / 12);
-          if (frei(x, y)) p = { x: x, y: y };
-        }
-      }
-      p = p || q;
-      fest.push({ x: p.x, y: p.y, w: 13, h: 9 });
-      return p;
-    });
-    wurzel.querySelectorAll(".lage-karte > g").forEach(function (g, i) {
-      g.setAttribute("transform", "translate(" + ps[i].x.toFixed(1) + " " + ps[i].y.toFixed(1) + ")");
-    });
+  /* ------------------------------------------------------------ Texte */
+  function zeigeHero(d, s) {
+    var kasten = $("hero-live"), punkt = $("hero-live-punkt"), text = $("hero-live-text");
+    if (!kasten || !punkt || !text) return;
+    var zusatz = d.einsatz === "laeuft" ? d.fahrzeuge.unterwegs + " Fahrzeuge unterwegs"
+      : (d.prognose && d.prognose[0] ? d.prognose[0].tag + " " + d.prognose[0].prozent + " % Einsatzwahrscheinlichkeit" : "");
+    punkt.setAttribute("data-stufe", s.schl);
+    text.innerHTML = esc(s.hero) + (zusatz ? '<span class="hero-live-ort"> · ' + esc(zusatz) + "</span>" : "");
+    kasten.setAttribute("data-da", "true");
   }
 
   function zeige(d) {
     var s = STUFE[d.einsatz] || STUFE.keiner;
-    var f = d.fahrzeuge || { unterwegs: 0, gesamt: 0 };
-    var gebiete = d.gebiete || [];
-    var k = karte(d);
-    var aktiv = gebiete.filter(function (g) { return g.unterwegs > 0; }).length;
-    var html =
-      '<div class="radar-stufe">' +
-        '<span class="radar-punkt" data-stufe="' + s.schl + '"></span>' +
-        '<span class="radar-wort">' + esc(s.wort) + "</span>" +
-        (d.seit && d.einsatz === "laeuft" ? '<span class="radar-ort">seit ' + esc(d.seit) + " Uhr</span>" : "") +
-      "</div>" +
-      '<dl class="radar-werte">' +
-        '<div class="radar-wert"><dt>Fahrzeuge unterwegs</dt><dd>' + esc(f.unterwegs) + ' <small>von ' + esc(f.gesamt) + "</small></dd></div>" +
-        '<div class="radar-wert"><dt>Orte aktiv</dt><dd>' + aktiv + ' <small>von ' + gebiete.length + "</small></dd></div>" +
-      "</dl>";
-    if (k) {
-      html += '<div class="lage-karte-rahmen">' + k + "</div>" +
-        '<p class="lage-karte-text">Ungefähre Standorte' + (d.verzoegerung ? ", rund " + esc(d.verzoegerung) + " Minuten&nbsp;zeitversetzt" : "") + "</p>";
-    }
-    if (gebiete.length) {
-      html += '<ul class="lage-gebiete">' + gebiete.map(function (g) {
-        var hier = gebiet && g.name === gebiet;
-        return '<li' + (hier ? ' class="ist-hier"' : "") + '><span class="lage-name">' + esc(g.name) + (hier ? " <small>Ihr Ort</small>" : "") + "</span>" +
-          '<span class="lage-zahl">' + esc(g.unterwegs) + "</span></li>";
-      }).join("") + "</ul>";
-    }
-    if (d.prognose && d.prognose.length) {
-      html += '<p class="lage-kopf">Einsatzwahrscheinlichkeit</p><ol class="lage-prognose">' + d.prognose.map(function (p) {
-        var stufe = p.prozent >= 70 ? "hoch" : p.prozent >= 40 ? "mittel" : "niedrig";
-        return '<li data-stufe="' + stufe + '"><span class="lage-tag">' + esc(p.tag) + "</span>" +
-          '<span class="lage-prozent">' + esc(p.prozent) + " %</span>" +
-          '<span class="lage-balken" aria-hidden="true"><span style="width:' + Math.max(0, Math.min(100, p.prozent)) + '%"></span></span>' +
-          '<span class="lage-text">' + esc(p.text || "") + "</span></li>";
-      }).join("") + "</ol>";
-    }
-    if (d.demo) html += '<p class="lage-demo">Vorschau mit Beispieldaten. Die Anbindung an unsere GPS-App&nbsp;folgt.</p>';
-    if (aus) {
-      aus.innerHTML = html;
-      if (k) setzeFahrzeuge(aus, d.standorte);
-    }
-    if (standEl) standEl.textContent = uhrzeit(d.stand);
+    d.fahrzeuge = d.fahrzeuge || { unterwegs: 0, gesamt: 0 };
+    d.gebiete = d.gebiete || [];
+    zeigeHero(d, s);
+    if (!box) return;
 
-    /* Lebendzeichen im Hero der Winterdienst-Startseite */
-    var kasten = document.getElementById("hero-live");
-    var punkt = document.getElementById("hero-live-punkt");
-    var text = document.getElementById("hero-live-text");
-    if (kasten && punkt && text) {
-      var zusatz = d.einsatz === "laeuft" ? f.unterwegs + " Fahrzeuge unterwegs"
-        : (d.prognose && d.prognose[0] ? d.prognose[0].tag + " " + d.prognose[0].prozent + " % Einsatzwahrscheinlichkeit" : "");
-      punkt.setAttribute("data-stufe", s.schl);
-      text.innerHTML = esc(s.hero) + (zusatz ? '<span class="hero-live-ort"> · ' + esc(zusatz) + "</span>" : "");
-      kasten.setAttribute("data-da", "true");
+    $("lage-status").innerHTML = '<span class="radar-punkt" data-stufe="' + s.schl + '"></span><strong>' + esc(s.wort) + "</strong>" +
+      (d.seit && d.einsatz === "laeuft" ? "<span>seit " + esc(d.seit) + "&nbsp;Uhr</span>" : "");
+    $("lage-zahl").innerHTML = '<span class="lage-gross">' + esc(d.fahrzeuge.unterwegs) + "</span><span>von " + esc(d.fahrzeuge.gesamt) +
+      " Fahrzeugen sind&nbsp;unterwegs</span>";
+    $("lage-orte").innerHTML = d.gebiete.map(function (g) {
+      return '<li><button type="button" data-ort="' + esc(g.name) + '" aria-pressed="false"' + (g.unterwegs ? "" : ' class="ist-leer"') + "><span>" +
+        esc(g.name) + "</span><b>" + esc(g.unterwegs) + "</b></button></li>";
+    }).join("");
+    $("lage-prognose").innerHTML = (d.prognose || []).map(function (p) {
+      var stufe = p.prozent >= 70 ? "hoch" : p.prozent >= 40 ? "mittel" : "niedrig";
+      return '<li data-stufe="' + stufe + '"><span class="lage-prozent">' + esc(p.prozent) + '<small>&nbsp;%</small></span>' +
+        '<span class="lage-tag">' + esc(p.tag) + '</span><span class="lage-text-klein">' + esc(p.text || "") + "</span>" +
+        '<span class="lage-balken" aria-hidden="true"><span data-breite="' + Math.max(0, Math.min(100, p.prozent)) + '"></span></span></li>';
+    }).join("");
+    box.querySelectorAll("[data-breite]").forEach(function (e) { e.style.width = e.getAttribute("data-breite") + "%"; });
+    $("lage-stand").innerHTML = "Stand " + esc(uhrzeit(d.stand)) + (d.verzoegerung ? ", rund " + esc(d.verzoegerung) + " Minuten zeitversetzt" : "") +
+      (d.demo ? ". Beispieldaten, die Anbindung an unsere GPS-App&nbsp;folgt" : "") + ".";
+    starteKarte(d);
+  }
+
+  /* ------------------------------------------------------------ Karte */
+  function starteKarte(d) {
+    var huelle = $("lage-karte"), leinwand = $("lage-canvas"), marken = $("lage-marken");
+    if (!huelle || !leinwand || !leinwand.getContext) return;
+    var gestartet = false;
+    function los() {
+      if (gestartet) return; gestartet = true;
+      var bild = new Image();
+      var bildDa = new Promise(function (ok, nein) { bild.onload = ok; bild.onerror = nein; });
+      bild.src = "assets/img/lage-relief.webp";
+      Promise.all([fetch("assets/daten/lage-karte.json").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }), bildDa])
+        .then(function (a) { baue(a[0], bild); })
+        .catch(function () { huelle.setAttribute("data-fehlt", "true"); });
+    }
+    if ("IntersectionObserver" in window) {
+      var io = new IntersectionObserver(function (e) { if (e[0].isIntersecting) { io.disconnect(); los(); } }, { rootMargin: "700px" });
+      io.observe(huelle);
+    } else los();
+
+    function baue(k, bild) {
+      var B = 100000, ctx = leinwand.getContext("2d");
+      var sparsam = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      var mX = function (lon) { return (lon + 180) / 360; };
+      var mY = function (lat) { return (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2; };
+      var f = B / (mX(k.e) - mX(k.w));
+      var welt = function (lat, lon) { return { x: (mX(lon) - mX(k.w)) * f, y: (mY(lat) - mY(k.n)) * f }; };
+      var BH = (mY(k.s) - mY(k.n)) * f;
+
+      function punkte(a) {
+        var r = [], x = 0, y = 0;
+        for (var i = 0; i < a.length; i += 2) { x += a[i]; y += a[i + 1]; r.push({ x: x, y: y }); }
+        return r;
+      }
+      function pfad(listen) {
+        var p = new Path2D();
+        listen.forEach(function (l) { l.forEach(function (q, i) { if (i) p.lineTo(q.x, q.y); else p.moveTo(q.x, q.y); }); });
+        return p;
+      }
+      var autobahn = k.autobahn.map(function (a) { return { ref: a[0], p: punkte(a[1]) }; });
+      var netz = { trunk: k.strassen.trunk.map(punkte), primary: k.strassen.primary.map(punkte), secondary: k.strassen.secondary.map(punkte) };
+      var P = { autobahn: pfad(autobahn.map(function (a) { return a.p; })), trunk: pfad(netz.trunk), primary: pfad(netz.primary), secondary: pfad(netz.secondary) };
+      var fluss = {}; k.fluesse.forEach(function (a) { (fluss[a[0]] = fluss[a[0]] || []).push(punkte(a[1])); });
+      var BREIT = { Rhein: 6.5, Main: 4.2, Lahn: 2.6 };
+      var fluesse = Object.keys(fluss).map(function (n) { return { p: pfad(fluss[n]), b: BREIT[n] || 1.3 }; });
+
+      var orte = ORTE.map(function (o) {
+        var g = d.gebiete.filter(function (x) { return x.name === o[0]; })[0];
+        var w = welt(o[1], o[2]); return { name: o[0], x: w.x, y: w.y, seite: o[3], n: g ? g.unterwegs : 0 };
+      });
+
+      /* --- Fahrzeuge auf die nächste größere Straße setzen */
+      var wege = autobahn.map(function (a) { return { p: a.p, g: 1.15 }; })
+        .concat(netz.trunk.map(function (p) { return { p: p, g: 1 }; }), netz.primary.map(function (p) { return { p: p, g: 1 }; }), netz.secondary.map(function (p) { return { p: p, g: 1.1 }; }));
+      wege.forEach(function (w) {
+        w.l = [0];
+        for (var i = 1; i < w.p.length; i++) w.l.push(w.l[i - 1] + Math.hypot(w.p[i].x - w.p[i - 1].x, w.p[i].y - w.p[i - 1].y));
+        w.lang = w.l[w.l.length - 1];
+      });
+      function auf(w, s) {
+        s = Math.max(0, Math.min(w.lang, s));
+        var a = 0, b = w.l.length - 1;
+        while (b - a > 1) { var m = (a + b) >> 1; if (w.l[m] <= s) a = m; else b = m; }
+        var t = (s - w.l[a]) / ((w.l[b] - w.l[a]) || 1), p = w.p[a], q = w.p[b];
+        return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t };
+      }
+      var wagen = [];
+      (d.standorte || []).forEach(function (st, nr) {
+        var z = welt(st[0], st[1]), best = null;
+        wege.forEach(function (w) {
+          if (w.lang < 3 * k.km) return;
+          for (var i = 1; i < w.p.length; i++) {
+            var a = w.p[i - 1], b = w.p[i], dx = b.x - a.x, dy = b.y - a.y;
+            var t = Math.max(0, Math.min(1, ((z.x - a.x) * dx + (z.y - a.y) * dy) / ((dx * dx + dy * dy) || 1)));
+            var x = a.x + dx * t, y = a.y + dy * t, e = Math.hypot(x - z.x, y - z.y) * w.g;
+            /* Abstand zu schon gesetzten Fahrzeugen halten */
+            wagen.forEach(function (v) { var n = Math.hypot(x - v.mx, y - v.my); if (n < 2.6 * k.km) e += (2.6 * k.km - n) * 1.6; });
+            if (!best || e < best.e) best = { e: e, w: w, s: w.l[i - 1] + t * (w.l[i] - w.l[i - 1]), x: x, y: y };
+          }
+        });
+        if (!best) return;
+        var r = 2.1 * k.km, von = Math.max(0, best.s - r), bis = Math.min(best.w.lang, best.s + r);
+        wagen.push({ w: best.w, von: von, bis: bis, mx: best.x, my: best.y, takt: 15000 + (nr * 2713) % 7000, vers: (nr * 0.381) % 1 });
+      });
+      /* Ort im Streckenabschnitt: hin, kurz stehen, zurück */
+      function ort(v, zeit) {
+        var u = (zeit / v.takt + v.vers) % 1, hin = u < 0.5, t = (hin ? u : u - 0.5) / 0.5;
+        t = Math.max(0, Math.min(1, (t - 0.04) / 0.92)); t = t * t * (3 - 2 * t) * 0.35 + t * 0.65;
+        return { s: hin ? v.von + (v.bis - v.von) * t : v.bis - (v.bis - v.von) * t, r: hin ? 1 : -1, start: hin ? v.von : v.bis };
+      }
+
+      /* --- Kamera */
+      var W = 0, H = 0, dpr = 1, kam = { x: 0, y: 0, z: 0.01 }, ziel = null, fokus = heimat || null, ruhe = null, kanvasRuhe = document.createElement("canvas");
+      function breit() { return getComputedStyle(huelle).position === "absolute"; }
+      function rahmen() {
+        return breit() ? { l: W * 0.5, r: W - 70, o: 80, u: H - 210 } : { l: 62, r: W - 58, o: 46, u: H - 62 };
+      }
+      function ansicht(name) {
+        var r = rahmen(), b = r.r - r.l, h = r.u - r.o, z, cx, cy;
+        var xs = orte.map(function (o) { return o.x; }), ys = orte.map(function (o) { return o.y; });
+        var x0 = Math.min.apply(0, xs), x1 = Math.max.apply(0, xs), y0 = Math.min.apply(0, ys), y1 = Math.max.apply(0, ys);
+        z = Math.min(b / (x1 - x0), h / (y1 - y0)); cx = (x0 + x1) / 2; cy = (y0 + y1) / 2;
+        var o = name && orte.filter(function (q) { return q.name === name; })[0];
+        if (o) { z *= 1.9; cx = o.x; cy = o.y; }
+        z = Math.max(z, W / B, H / BH);
+        var k2 = { z: z, x: cx - (r.l + b / 2) / z, y: cy - (r.o + h / 2) / z };
+        k2.x = Math.max(0, Math.min(B - W / z, k2.x)); k2.y = Math.max(0, Math.min(BH - H / z, k2.y));
+        return k2;
+      }
+      function groesse() {
+        var q = huelle.getBoundingClientRect();
+        if (!q.width) return;
+        W = q.width; H = q.height; dpr = Math.min(2, window.devicePixelRatio || 1);
+        leinwand.width = kanvasRuhe.width = Math.round(W * dpr); leinwand.height = kanvasRuhe.height = Math.round(H * dpr);
+        kam = ansicht(fokus); ziel = null; ruhe = null; setzeMarken(); male(performance.now());
+      }
+
+      function grund(c) {
+        var z = kam.z * dpr, g = breit() ? 1 : 0.72;
+        c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = "#0A1822"; c.fillRect(0, 0, leinwand.width, leinwand.height);
+        c.setTransform(z, 0, 0, z, -kam.x * z, -kam.y * z);
+        c.imageSmoothingQuality = "high"; c.drawImage(bild, 0, 0, B, BH);
+        c.lineCap = c.lineJoin = "round";
+        var strich = function (p, farbe, b) { c.strokeStyle = farbe; c.lineWidth = b * g / kam.z; c.stroke(p); };
+        fluesse.forEach(function (w) { strich(w.p, "rgba(6,20,30,.55)", w.b + 2); });
+        fluesse.forEach(function (w) { strich(w.p, "#1E86B8", w.b); });
+        strich(P.secondary, "rgba(232,244,251,.30)", 0.9);
+        strich(P.primary, "rgba(6,20,30,.45)", 2.8); strich(P.primary, "rgba(232,244,251,.55)", 1.3);
+        strich(P.trunk, "rgba(6,20,30,.5)", 3.8); strich(P.trunk, "rgba(240,248,252,.75)", 1.9);
+        strich(P.autobahn, "rgba(6,20,30,.65)", 5.6); strich(P.autobahn, "#FFFFFF", 3);
+        schilder(c, g);
+      }
+      var SCHILD = [["A 3", 50.335, 8.16], ["A 66", 50.072, 8.43], ["A 3", 50.06, 8.5], ["A 5", 50.24, 8.66], ["A 61", 49.97, 7.95], ["A 45", 50.4, 8.75]];
+      function schilder(c, g) {
+        c.setTransform(dpr, 0, 0, dpr, 0, 0); c.font = "700 " + 10.5 * Math.max(g, .86) + "px " + getComputedStyle(box).fontFamily; c.textAlign = "center"; c.textBaseline = "middle";
+        SCHILD.forEach(function (s) {
+          var z = welt(s[1], s[2]), b = null;
+          autobahn.forEach(function (a) {
+            if (a.ref.replace(/\s/g, "") !== s[0].replace(/\s/g, "")) return;
+            a.p.forEach(function (q) { var e = Math.hypot(q.x - z.x, q.y - z.y); if (!b || e < b.e) b = { e: e, x: q.x, y: q.y }; });
+          });
+          if (!b || b.e > 9 * k.km) return;
+          var x = (b.x - kam.x) * kam.z, y = (b.y - kam.y) * kam.z, w = c.measureText(s[0]).width + 11;
+          if (breit() && x < W * 0.46) return;
+          c.fillStyle = "#FFFFFF"; rund(c, x - w / 2 - 1.5, y - 9.5, w + 3, 19, 5); c.fill();
+          c.fillStyle = "#0A4E9B"; rund(c, x - w / 2, y - 8, w, 16, 3.5); c.fill();
+          c.fillStyle = "#FFFFFF"; c.fillText(s[0], x, y + .5);
+        });
+      }
+      function rund(c, x, y, w, h, r) {
+        c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+        c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+      }
+
+      /* Räumfahrzeug von oben, Front nach rechts */
+      function zeichneWagen(c, blink) {
+        var l = c.createLinearGradient(15, 0, 46, 0); l.addColorStop(0, "rgba(255,238,196,.55)"); l.addColorStop(1, "rgba(255,238,196,0)");
+        c.fillStyle = l; c.beginPath(); c.moveTo(15, -4); c.lineTo(46, -14); c.lineTo(46, 14); c.lineTo(15, 4); c.closePath(); c.fill();
+        c.fillStyle = "rgba(4,11,17,.5)"; rund(c, -17, -5.5, 33, 14, 3); c.fill();
+        c.lineWidth = 1.2; c.strokeStyle = "#04121B";
+        c.fillStyle = "#009EE0"; rund(c, -17, -6.5, 21, 13, 2); c.fill(); c.stroke();
+        c.fillStyle = "#BFE6F8"; rund(c, -14, -2.6, 15, 5.2, 1.2); c.fill();
+        c.fillStyle = "#FFFFFF"; rund(c, 4.5, -6.2, 9.5, 12.4, 2.4); c.fill(); c.stroke();
+        c.fillStyle = "#16303F"; c.fillRect(10, -4.6, 2.6, 9.2);
+        c.strokeStyle = "#04121B"; c.lineWidth = 5; c.beginPath(); c.moveTo(16, -10.5); c.quadraticCurveTo(21, 0, 18.5, 10.5); c.stroke();
+        c.strokeStyle = "#22A7F0"; c.lineWidth = 3; c.stroke();
+        c.fillStyle = blink ? "#FFB01F" : "#8A5A00"; c.beginPath(); c.arc(7, 0, 2.3, 0, 7); c.fill();
+      }
+
+      function male(zeit) {
+        if (ziel) {
+          var t = Math.min(1, (zeit - ziel.ab) / 1100), e = t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+          var z = ziel.a.z * Math.pow(ziel.b.z / ziel.a.z, e), n = ziel.a.z === ziel.b.z ? e : (1 / z - 1 / ziel.a.z) / (1 / ziel.b.z - 1 / ziel.a.z);
+          kam = { z: z, x: ziel.a.x + (ziel.b.x - ziel.a.x) * n, y: ziel.a.y + (ziel.b.y - ziel.a.y) * n };
+          ruhe = null; if (t >= 1) { kam = ziel.b; ziel = null; }
+          setzeMarken();
+        }
+        if (ziel) grund(ctx);
+        else {
+          if (!ruhe) { grund(kanvasRuhe.getContext("2d")); ruhe = true; }
+          ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(kanvasRuhe, 0, 0);
+        }
+        var g = (breit() ? 1 : .66), s2 = dpr * g;
+        wagen.forEach(function (v, i) {
+          var o = ort(v, zeit), p = auf(v.w, o.s), q = auf(v.w, o.s + o.r * 0.22 * k.km), h = auf(v.w, o.s - o.r * 0.22 * k.km);
+          /* Geräumte Spur hinter dem Fahrzeug */
+          var lang = Math.min(Math.abs(o.s - o.start), 3 * k.km), st = 14;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.lineCap = "round";
+          for (var j = 0; j < st; j++) {
+            var a = auf(v.w, o.s - o.r * lang * j / st), b = auf(v.w, o.s - o.r * lang * (j + 1) / st);
+            ctx.strokeStyle = "rgba(34,167,240," + (0.95 * (1 - j / st)).toFixed(3) + ")"; ctx.lineWidth = 5 * g;
+            ctx.beginPath(); ctx.moveTo((a.x - kam.x) * kam.z, (a.y - kam.y) * kam.z); ctx.lineTo((b.x - kam.x) * kam.z, (b.y - kam.y) * kam.z); ctx.stroke();
+          }
+          var ziel2 = Math.atan2(q.y - h.y, q.x - h.x);
+          if (v.wk == null || sparsam) v.wk = ziel2;
+          var dw = Math.atan2(Math.sin(ziel2 - v.wk), Math.cos(ziel2 - v.wk)); v.wk += dw * .12;
+          ctx.setTransform(s2, 0, 0, s2, (p.x - kam.x) * kam.z * dpr, (p.y - kam.y) * kam.z * dpr); ctx.rotate(v.wk);
+          zeichneWagen(ctx, sparsam || Math.floor(zeit / 420 + i * .37) % 2 === 0);
+        });
+      }
+
+      /* --- Ortsmarken: echte Knöpfe über der Karte */
+      marken.innerHTML = orte.map(function (o) {
+        return '<button type="button" class="lage-marke" data-seite="' + o.seite + '" data-ort="' + esc(o.name) + '" aria-pressed="false" aria-label="' +
+          esc(o.name) + ", " + o.n + (o.n === 1 ? " Fahrzeug" : " Fahrzeuge") + '"><i></i><span>' + esc(o.name) + "<b>" + o.n + "</b></span></button>";
+      }).join("");
+      var knoepfe = marken.querySelectorAll("button");
+      function setzeMarken() {
+        knoepfe[2].setAttribute("data-seite", breit() ? "l" : "ur");   /* Bad Schwalbach liegt am Handy zu nah am Rand */
+        orte.forEach(function (o, i) {
+          var x = (o.x - kam.x) * kam.z, y = (o.y - kam.y) * kam.z, r = rahmen();
+          knoepfe[i].style.transform = "translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px)";
+          knoepfe[i].hidden = x < (breit() ? r.l - 120 : 4) || x > W - 4 || y < 12 || y > (breit() ? H - 130 : H - 8);
+          /* Schilder, die über den Kartenrand ragen würden, ganz weglassen statt anschneiden */
+          if (!knoepfe[i].hidden) {
+            var k = box.getBoundingClientRect(), m = (knoepfe[i].querySelector("span") || knoepfe[i]).getBoundingClientRect();
+            if (m.right > k.right - 2 || m.left < k.left + 2) knoepfe[i].hidden = true;
+          }
+        });
+      }
+      function waehle(name) {
+        fokus = fokus === name ? null : name;
+        zeigeWahl();
+        var b = ansicht(fokus);
+        if (sparsam) { kam = b; ruhe = null; setzeMarken(); male(0); }
+        else { ziel = { a: kam, b: b, ab: performance.now() }; if (!laeuft) einzeln(); }
+      }
+      function zeigeWahl() {
+        box.querySelectorAll("[data-ort]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-ort") === fokus)); });
+        $("lage-alles").hidden = !fokus;
+      }
+      box.addEventListener("click", function (e) { var b = e.target.closest("[data-ort]"); if (b) waehle(b.getAttribute("data-ort")); });
+      $("lage-alles").addEventListener("click", function () { if (fokus) waehle(fokus); });
+
+      /* --- Ablauf: nur zeichnen, wenn sichtbar und nicht angehalten */
+      var laeuft = false, sichtbar = true, halt = sparsam, uhr = 0, letzte = 0;
+      function bild2(t) {
+        if (!laeuft) return;
+        uhr += Math.min(60, t - letzte); letzte = t;
+        if (ziel) ziel.ab -= 0;
+        zeichneMitUhr(t); requestAnimationFrame(bild2);
+      }
+      function zeichneMitUhr(t) { /* Kamera nach echter Zeit, Fahrzeuge nach eigener Uhr */
+        if (ziel) { var v = ziel.ab; ziel.ab = uhr - (t - v); male(uhr); if (ziel) ziel.ab = v; } else male(uhr);
+      }
+      function einzeln() { requestAnimationFrame(function n(t) { zeichneMitUhr(t); if (ziel && !laeuft) requestAnimationFrame(n); }); }
+      function pruefe() {
+        var soll = sichtbar && !halt && !document.hidden;
+        if (soll && !laeuft) { laeuft = true; letzte = performance.now(); requestAnimationFrame(bild2); }
+        if (!soll) laeuft = false;
+      }
+      var stopp = $("lage-stopp");
+      function zeigeStopp() { stopp.textContent = halt ? "Bewegung starten" : "Bewegung anhalten"; stopp.setAttribute("aria-pressed", String(halt)); }
+      if (sparsam) stopp.hidden = true;
+      stopp.addEventListener("click", function () { halt = !halt; zeigeStopp(); pruefe(); });
+      if ("IntersectionObserver" in window) new IntersectionObserver(function (e) { sichtbar = e[0].isIntersecting; pruefe(); }).observe(huelle);
+      document.addEventListener("visibilitychange", pruefe);
+      new ResizeObserver(groesse).observe(huelle);
+      groesse(); zeigeWahl(); zeigeStopp(); pruefe();
+      huelle.setAttribute("data-da", "true");
     }
   }
 
-  if (!box && !document.getElementById("hero-live")) return;
   fetch(QUELLE, { cache: "no-store" })
     .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(zeige)
     .catch(function () {
-      if (aus) aus.innerHTML = '<p class="fehler">Die Einsatzlage ist gerade nicht abrufbar. Rufen Sie uns gern an:&nbsp;0800&nbsp;811&nbsp;88&nbsp;00.</p>';
+      var s = $("lage-status");
+      if (s) s.innerHTML = '<span class="fehler">Die Einsatzlage ist gerade nicht abrufbar. Rufen Sie uns gern an:&nbsp;0800&nbsp;811&nbsp;88&nbsp;00.</span>';
     });
 })();

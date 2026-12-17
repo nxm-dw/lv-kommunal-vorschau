@@ -134,32 +134,27 @@
   </div>
 </section>
 
-<section class="sek sek-nacht" id="radar">
-  <div class="wrap">
-    <div class="zwei-spalten">
-      <div class="auf">
-        <p class="eyebrow">Einsatzlage</p>
-        <h2 class="d-l">Sind wir in Wiesbaden gerade&nbsp;unterwegs?</h2>
-        <p class="lead abstand-o">
-          Hier sehen Sie, ob gerade ein Winterdienst-Einsatz läuft, in welchen Orten unsere
-          Fahrzeuge unterwegs sind und wie wahrscheinlich ein Einsatz in den nächsten Nächten ist. Die Daten
-          kommen aus unserer GPS-Ortung und aus dem Winterdienst-Wetterdienst, mit dem auch unsere
-          Disposition&nbsp;plant.
-        </p>
-        <p class="hinweis-klein">
-          Die Karte zeigt unsere Fahrzeuge zeitverzögert und nur ungefähr. Wo ein Fahrzeug gerade
-          genau steht, lässt sich daraus nicht&nbsp;ablesen.
-        </p>
+<section class="sek-nacht lage" id="radar" aria-labelledby="lage-titel">
+  <div class="lage-buehne" id="lage" data-gebiet="Wiesbaden">
+    <div class="wrap lage-innen">
+      <p class="eyebrow">Einsatzlage</p>
+      <h2 class="d-l" id="lage-titel">Sind wir in Wiesbaden gerade&nbsp;unterwegs?</h2>
+      <p class="lage-status" id="lage-status" aria-live="polite"><span class="lade">Einsatzlage wird&nbsp;geladen</span></p>
+      <p class="lage-zahl" id="lage-zahl"></p>
+      <ul class="lage-orte" id="lage-orte" aria-label="Fahrzeuge je Ort, ein Klick zeigt den Ort auf der Karte"></ul>
+    </div>
+    <div class="lage-karte" id="lage-karte">
+      <canvas id="lage-canvas" role="img" aria-label="Winterkarte von Taunus und Rhein-Main-Gebiet mit den Fahrzeugen an ungefähren Standorten"></canvas>
+      <div class="lage-marken" id="lage-marken"></div>
+      <div class="lage-knoepfe">
+        <button type="button" class="lage-knopf" id="lage-alles" hidden>Ganzes Gebiet&nbsp;zeigen</button>
+        <button type="button" class="lage-knopf" id="lage-stopp">Bewegung&nbsp;anhalten</button>
       </div>
-      <div class="werkzeug auf v2" id="lage" data-gebiet="Wiesbaden">
-        <div class="werkzeug-kopf">
-          <span>Stand aus der&nbsp;Disposition</span>
-          <span class="zahl" id="lage-stand">–</span>
-        </div>
-        <div class="werkzeug-koerper" id="lage-inhalt" aria-live="polite">
-          <p class="lade">Einsatzlage wird&nbsp;geladen</p>
-        </div>
-      </div>
+    </div>
+    <div class="wrap lage-fuss">
+      <p class="lage-kopf">So wahrscheinlich ist ein&nbsp;Einsatz</p>
+      <ol class="lage-prognose" id="lage-prognose"></ol>
+      <p class="lage-hinweis"><span id="lage-stand"></span> Standorte und Bewegung sind nur angedeutet, genau ablesen lässt sich kein Fahrzeug. Straßen: &copy;&nbsp;<a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap-Mitwirkende</a>. Höhendaten: Mapzen, SRTM,&nbsp;EU-DEM.</p>
     </div>
   </div>
 </section>

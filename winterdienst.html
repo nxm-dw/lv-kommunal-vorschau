@@ -20,9 +20,9 @@
 <link rel="icon" href="assets/img/favicon-16.png" sizes="16x16" type="image/png">
 <link rel="apple-touch-icon" href="assets/img/favicon-180.png">
 <meta name="theme-color" content="#0A1822">
-<link rel="preload" as="image" href="assets/img/flotte-nacht.webp" type="image/webp"
+<link rel="preload" as="image" href="assets/img/hero-action.webp" type="image/webp"
       media="(min-width: 861px)" fetchpriority="high">
-<link rel="preload" as="image" href="assets/img/winterstrasse-hoch.webp" type="image/webp"
+<link rel="preload" as="image" href="assets/img/hero-action-hoch.webp" type="image/webp"
       media="(max-width: 860px)" fetchpriority="high">
 <script src="assets/js/js-an.js"></script>
 <link rel="preload" as="font" type="font/woff2" crossorigin
@@ -372,32 +372,27 @@
 </section>
 
 <!-- ========================================================= Einsatzlage -->
-<section class="sek sek-nacht" id="radar">
-  <div class="wrap">
-    <div class="zwei-spalten">
-      <div class="auf">
-        <p class="eyebrow">Einsatzlage</p>
-        <h2 class="d-l">Sind wir gerade&nbsp;unterwegs?</h2>
-        <p class="lead abstand-o">
-          Hier sehen Sie, ob gerade ein Winterdienst-Einsatz läuft, in welchen Orten unsere
-          Fahrzeuge unterwegs sind und wie wahrscheinlich ein Einsatz in den nächsten Nächten ist. Die Daten
-          kommen aus unserer GPS-Ortung und aus dem Winterdienst-Wetterdienst, mit dem auch unsere
-          Disposition&nbsp;plant.
-        </p>
-        <p class="hinweis-klein">
-          Die Karte zeigt unsere Fahrzeuge zeitverzögert und nur ungefähr. Wo ein Fahrzeug gerade
-          genau steht, lässt sich daraus nicht&nbsp;ablesen.
-        </p>
+<section class="sek-nacht lage" data-start id="radar" aria-labelledby="lage-titel">
+  <div class="lage-buehne" id="lage" data-gebiet="">
+    <div class="wrap lage-innen">
+      <p class="eyebrow">Einsatzlage</p>
+      <h2 class="d-l" id="lage-titel">Sind wir gerade&nbsp;unterwegs?</h2>
+      <p class="lage-status" id="lage-status" aria-live="polite"><span class="lade">Einsatzlage wird&nbsp;geladen</span></p>
+      <p class="lage-zahl" id="lage-zahl"></p>
+      <ul class="lage-orte" id="lage-orte" aria-label="Fahrzeuge je Ort, ein Klick zeigt den Ort auf der Karte"></ul>
+    </div>
+    <div class="lage-karte" id="lage-karte">
+      <canvas id="lage-canvas" role="img" aria-label="Winterkarte von Taunus und Rhein-Main-Gebiet mit den Fahrzeugen an ungefähren Standorten"></canvas>
+      <div class="lage-marken" id="lage-marken"></div>
+      <div class="lage-knoepfe">
+        <button type="button" class="lage-knopf" id="lage-alles" hidden>Ganzes Gebiet&nbsp;zeigen</button>
+        <button type="button" class="lage-knopf" id="lage-stopp">Bewegung&nbsp;anhalten</button>
       </div>
-      <div class="werkzeug auf v2" id="lage" data-gebiet="">
-        <div class="werkzeug-kopf">
-          <span>Stand aus der&nbsp;Disposition</span>
-          <span class="zahl" id="lage-stand">–</span>
-        </div>
-        <div class="werkzeug-koerper" id="lage-inhalt" aria-live="polite">
-          <p class="lade">Einsatzlage wird&nbsp;geladen</p>
-        </div>
-      </div>
+    </div>
+    <div class="wrap lage-fuss">
+      <p class="lage-kopf">So wahrscheinlich ist ein&nbsp;Einsatz</p>
+      <ol class="lage-prognose" id="lage-prognose"></ol>
+      <p class="lage-hinweis"><span id="lage-stand"></span> Standorte und Bewegung sind nur angedeutet, genau ablesen lässt sich kein Fahrzeug. Straßen: &copy;&nbsp;<a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap-Mitwirkende</a>. Höhendaten: Mapzen, SRTM,&nbsp;EU-DEM.</p>
     </div>
   </div>
 </section>
@@ -405,18 +400,18 @@
 <!-- ========================================================== Objekt-Check -->
 <section class="sek sek-nacht oben-buendig" id="objekt-check">
   <div class="wrap">
-
     <div class="sek-kopf auf">
       <p class="eyebrow">Objekt-Check</p>
-      <h2 class="d-l">Zeichnen Sie uns Ihre Fläche auf – wir rechnen sie&nbsp;aus</h2>
+      <h2 class="d-l">Wie groß ist Ihre&nbsp;Fläche?</h2>
       <p class="lead abstand-o">
-        Adresse eingeben, Satellitenbild öffnet sich, Parkplatz und Zufahrt mit ein paar
-        Klicks umranden, Gehwege als Linie nachfahren. Am Ende stehen Quadratmeter und
-        Laufmeter, mit denen wir sofort kalkulieren können. Zwei Minuten, unverbindlich,&nbsp;ohne&nbsp;Anruf.
+        Adresse eingeben, Grundstück auf dem Luftbild antippen, fertig. Die Gebäude ziehen wir automatisch ab,
+        übrig bleibt die Fläche, die geräumt werden muss. Parkplätze und Gehwege können Sie auch selbst&nbsp;einzeichnen.
       </p>
     </div>
 
-    <div class="werkzeug auf v2">
+  </div>
+  <div class="wrap wrap-karte">
+    <div class="werkzeug oc auf v2">
       <div class="werkzeug-kopf">
         <ol class="check-schritte" id="check-schritte">
           <li class="check-schritt" data-nr="1" data-schritt="1" aria-current="step">Adresse</li>
@@ -430,58 +425,70 @@
       <div class="werkzeug-koerper">
 
         <!-- Schritt 1 -->
-        <div class="check-buehne" data-buehne="1" data-aktiv="true">
-          <form id="adresse-form" autocomplete="off">
-            <div class="feldzeile">
-              <div class="dehnt-3">
-                <label class="etikett" for="adresse">Adresse des&nbsp;Objekts</label>
-                <input type="text" id="adresse" name="adresse" placeholder="Straße, Hausnummer, Ort" required>
-              </div>
-              <button class="btn btn-primaer unten-buendig" type="submit">Adresse&nbsp;suchen</button>
-            </div>
-          </form>
-          <div id="adresse-treffer" class="abstand-o-m" aria-live="polite"></div>
+        <div class="check-buehne oc-start" data-buehne="1" data-aktiv="true">
+          <div class="oc-bild">
+            <img src="assets/img/objekt-luftbild.webp" srcset="assets/img/objekt-luftbild-klein.webp 1100w, assets/img/objekt-luftbild.webp 2000w" sizes="(max-width: 860px) 1100px, 1400px" width="2000" height="1000" alt="" loading="lazy" decoding="async">
+            <svg class="oc-demo" viewBox="0 0 2000 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+              <path class="oc-demo-grenzen" d="M1466 951L1445 1000L1579 1000ZM1986 1000L2000 1000L2000 968ZM91 150L121 2L102 0L88 0L88 7L29 0L0 0L0 140ZM18 460L46 342L0 337L0 458ZM18 460L0 458L0 537ZM1566 719L2000 907L2000 618L1671 475ZM2000 618L2000 298L1820 261L1779 270L1748 299L1671 475ZM1678 912L1730 790L1566 719L1513 842ZM1579 1000L1986 1000L2000 968L2000 907L1730 790L1678 912L1513 842L1466 951ZM1820 261L2000 298L2000 231L1563 140ZM926 6L2000 231L2000 0L927 0ZM1428 874L1515 674L1066 578L1027 753ZM609 752L1380 985L1428 874L1027 753L1066 578L911 546L881 684L430 588L402 709ZM38 634L402 709L430 588L68 510ZM881 684L911 546L819 526L863 314L706 281L689 359L500 319L442 590ZM493 352L500 319L132 241L124 273ZM68 510L442 590L493 352L124 273ZM509 933L568 940L609 752L397 708L358 902ZM358 902L397 708L277 683L235 877ZM235 877L277 683L38 634L0 793L0 829ZM0 869L561 982L568 940L509 933L0 829ZM167 903L0 869L0 1000L146 1000ZM350 940L167 903L146 1000L338 1000ZM561 982L350 940L338 1000L559 1000ZM0 793L149 171L184 0L122 0L90 158L0 537ZM571 0L913 72L1578 211L1563 140L926 6L896 0ZM1445 1000L1748 299L1779 270L1820 261L1563 140L1621 427L1374 1000ZM568 940L559 1000L757 1000ZM757 1000L1374 1000L1380 985L609 752L568 940ZM819 526L1515 674L1609 456L866 299ZM1575 218L1583 239L1578 211L1430 180L1428 187ZM1428 187L1430 180L913 72L911 79ZM866 299L1609 456L1621 427L1583 239L1575 218L911 79ZM834 63L911 79L913 72L835 56ZM850 134L864 69L834 63L820 127ZM834 63L835 56L571 0L532 0ZM132 241L689 359L706 281L863 314L911 79L864 69L850 134L820 127L834 63L532 0L184 0L149 171ZM46 342L91 150L0 140L0 337Z"/>
+              <path class="oc-demo-flaeche" pathLength="100" d="M819 526L1515 674L1609 456L866 299ZM1075 553L1070 575L888 538L896 506L879 503L906 365L999 384L1004 363L1055 373L1051 393L1046 392L1041 420L1098 430L1103 403L1268 438L1264 457L1297 464L1291 492L1317 497L1313 517L1325 520L1322 538L1316 537L1302 601Z"/>
+              <g class="oc-demo-schild"><rect x="1347" y="446" width="200" height="64" rx="14"/><text x="1447" y="490" text-anchor="middle">2.345 m²</text></g>
+            </svg>
+          </div>
+          <div class="oc-suche">
+            <p class="oc-suche-titel">Wo sollen wir&nbsp;räumen?</p>
+            <form id="adresse-form" autocomplete="off">
+              <label class="etikett" for="adresse">Adresse des&nbsp;Objekts</label>
+              <input type="text" id="adresse" name="adresse" placeholder="Straße, Hausnummer, Ort" required>
+              <button class="btn btn-primaer" type="submit">Luftbild&nbsp;öffnen</button>
+            </form>
+            <div id="adresse-treffer" aria-live="polite"></div>
+            <p class="oc-klein">Zwei Minuten, unverbindlich und ohne&nbsp;Anruf.</p>
+          </div>
+          <p class="oc-quelle">Luftbild und Grenzen:&nbsp;HVBG</p>
         </div>
 
         <!-- Schritt 2 -->
-        <div class="check-buehne" data-buehne="2">
-          <p class="abstand-u ton-hell text-l">
-            Wählen Sie die Flächenart, klicken Sie die Ecken auf der Karte an und schließen
-            Sie die Fläche ab. Gehwege klicken Sie entlang des Wegs an, wir messen sie in Laufmetern.
-            Sie können beliebig viele&nbsp;Flächen&nbsp;erfassen.
-          </p>
-
-          <div class="wahl-gitter wahl-gitter--klein wahl-gitter--luft" id="flaechen-arten"
-               role="radiogroup" aria-label="Flächenart wählen">
-            <button type="button" class="wahl wahl--klein aktiv" role="radio" aria-checked="true" data-wert="Parkplatz" data-farbe="#009EE0"><span class="wahl-ikon"><svg class="ikon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h18v18H3zM9 17V7h3.5a3 3 0 0 1 0 6H9"/></svg></span><span class="wahl-text"><strong>Parkplatz</strong></span></button>
-            <button type="button" class="wahl wahl--klein" role="radio" aria-checked="false" data-wert="Gehweg" data-farbe="#5CC8F2"><span class="wahl-ikon"><svg class="ikon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21 8.5 3M20 21 15.5 3M9.5 12h5M8.5 17h7M10.5 7h3"/></svg></span><span class="wahl-text"><strong>Gehweg</strong></span></button>
-            <button type="button" class="wahl wahl--klein" role="radio" aria-checked="false" data-wert="Zufahrt" data-farbe="#FFB01F"><span class="wahl-ikon"><svg class="ikon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V9l9-6 9 6v12M9 21v-7h6v7M12 3v3M6.5 12v9M17.5 12v9"/></svg></span><span class="wahl-text"><strong>Zufahrt</strong></span></button>
-            <button type="button" class="wahl wahl--klein" role="radio" aria-checked="false" data-wert="Hof / Ladezone" data-farbe="#4C8C3F"><span class="wahl-ikon"><svg class="ikon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v14H3zM3 12h18M12 5v14"/></svg></span><span class="wahl-text"><strong>Hof /&nbsp;Ladezone</strong></span></button>
-            <button type="button" class="wahl wahl--klein" role="radio" aria-checked="false" data-wert="Sonstige Fläche" data-farbe="#B48EF0"><span class="wahl-ikon"><svg class="ikon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h18v18H3zM3 8h18M8 3v18"/></svg></span><span class="wahl-text"><strong>Sonstige&nbsp;Fläche</strong></span></button>
-          </div>
-
-          <div class="karte-huelle">
-            <div id="objekt-karte" role="application" aria-label="Karte zum Einzeichnen der zu räumenden Flächen"></div>
+        <div class="check-buehne oc-zeichnen" data-buehne="2">
+          <div class="karte-huelle" id="karte-huelle">
+            <div id="objekt-karte" role="application" aria-label="Luftbild zum Auswählen und Einzeichnen der zu räumenden Flächen"></div>
             <div class="karte-werkzeuge" role="group" aria-label="Kartenansicht">
-              <button type="button" id="ansicht-sat" aria-pressed="true">Satellit</button>
+              <button type="button" id="ansicht-sat" aria-pressed="true">Luftbild</button>
               <button type="button" id="ansicht-karte" aria-pressed="false">Karte</button>
+              <button type="button" id="ansicht-schnee" aria-pressed="false" disabled>Mit&nbsp;Schnee</button>
             </div>
-            <p class="karte-tipp" id="karte-tipp">Ecken anklicken – ab drei Punkten wird die Fläche berechnet. Gehwege zeichnen Sie als Linie, gemessen in&nbsp;Laufmetern.</p>
+            <div class="oc-fuss">
+            <p class="karte-tipp" id="karte-tipp" aria-live="polite">Tippen Sie Ihr Grundstück&nbsp;an.</p>
+            <div class="oc-zeichenleiste" id="oc-zeichenleiste" hidden>
+              <button class="btn btn-linie btn-klein" type="button" id="flaeche-zurueck" disabled>Punkt&nbsp;zurück</button>
+              <button class="btn btn-primaer btn-klein" type="button" id="flaeche-fertig" disabled>Fläche&nbsp;abschließen</button>
+            </div>
+            </div>
           </div>
-
-          <div class="feldzeile abstand-o">
-            <button class="btn btn-primaer btn-klein" type="button" id="flaeche-fertig" disabled>Fläche&nbsp;abschließen</button>
-            <button class="btn btn-linie btn-klein" type="button" id="flaeche-zurueck" disabled>Letzten Punkt&nbsp;zurück</button>
-          </div>
-
-          <ul class="flaechen-liste" id="flaechen-liste"></ul>
-
-          <div class="summe">
+          <div class="oc-leiste">
             <div>
-              <p class="summe-label">Erfasste&nbsp;Fläche</p>
-              <p class="summe-zahl" id="summe-text"><span id="summe-qm">0</span> Quadratmeter</p>
+              <p class="oc-titel" id="oc-titel-werkzeug">Was möchten Sie&nbsp;tun?</p>
+              <div class="oc-modi" id="oc-modi" role="radiogroup" aria-labelledby="oc-titel-werkzeug">
+                <button type="button" class="oc-modus" role="radio" aria-checked="true" data-modus="grundstueck"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8 13 3l7 6-2 11-12 1L4 8Z M9.5 12l2.2 2.2L15.5 10"/></svg><span>Grundstück antippen</span></button>
+                <button type="button" class="oc-modus" role="radio" aria-checked="false" data-modus="flaeche"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6h12l2 11-13 1L5 6Z M5 6h.01M17 6h.01M19 17h.01M6 18h.01"/></svg><span>Fläche zeichnen</span></button>
+                <button type="button" class="oc-modus" role="radio" aria-checked="false" data-modus="gehweg"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19c4 0 3-7 7-7s3-7 9-7M4 19h.01M20 5h.01"/></svg><span>Gehweg messen</span></button>
+                <button type="button" class="oc-modus" role="radio" aria-checked="false" data-modus="abzug"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4zM9 12h6"/></svg><span>Fläche abziehen</span></button>
+              </div>
             </div>
-            <button class="btn btn-primaer" type="button" id="zu-schritt-3" disabled>Weiter zum&nbsp;Betrieb</button>
+            <div id="oc-arten-block">
+              <p class="oc-titel" id="oc-titel-art">Art der&nbsp;Fläche</p>
+              <div class="oc-arten" id="flaechen-arten" role="radiogroup" aria-labelledby="oc-titel-art">
+                <button type="button" class="wahl wahl--klein oc-art aktiv" role="radio" aria-checked="true" data-wert="Parkplatz" data-farbe="#009EE0"><span class="wahl-ikon"><svg class="ikon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h18v18H3zM9 17V7h3.5a3 3 0 0 1 0 6H9"/></svg></span><span class="wahl-text"><strong>Parkplatz</strong></span></button>
+                <button type="button" class="wahl wahl--klein oc-art" role="radio" aria-checked="false" data-wert="Zufahrt" data-farbe="#FFB01F"><span class="wahl-ikon"><svg class="ikon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V9l9-6 9 6v12M9 21v-7h6v7M12 3v3M6.5 12v9M17.5 12v9"/></svg></span><span class="wahl-text"><strong>Zufahrt</strong></span></button>
+                <button type="button" class="wahl wahl--klein oc-art" role="radio" aria-checked="false" data-wert="Hof / Ladezone" data-farbe="#4C8C3F"><span class="wahl-ikon"><svg class="ikon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v14H3zM3 12h18M12 5v14"/></svg></span><span class="wahl-text"><strong>Hof /&nbsp;Ladezone</strong></span></button>
+                <button type="button" class="wahl wahl--klein oc-art" role="radio" aria-checked="false" data-wert="Sonstige Fläche" data-farbe="#B48EF0"><span class="wahl-ikon"><svg class="ikon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h18v18H3zM3 8h18M8 3v18"/></svg></span><span class="wahl-text"><strong>Sonstige&nbsp;Fläche</strong></span></button>
+              </div>
+            </div>
+            <div class="oc-ergebnis">
+              <p class="oc-titel">Erfasst</p>
+              <p class="oc-summe" id="summe-text" aria-live="polite">Noch keine&nbsp;Fläche</p>
+              <ul class="flaechen-liste" id="flaechen-liste"></ul>
+              <button class="btn btn-primaer oc-weiter" type="button" id="zu-schritt-3" disabled>Weiter zum&nbsp;Betrieb</button>
+            </div>
           </div>
         </div>
 

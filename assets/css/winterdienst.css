@@ -229,9 +229,9 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
      Drittel davon – der Bildausschnitt liegt deshalb rechts, damit das
      Räumfahrzeug im Bild bleibt und links die dunkle Fahrbahn für den Text. */
   background-position: 70% center; background-size: cover; background-repeat: no-repeat;
-  background-image: url("../img/flotte-nacht.jpg");
-  background-image: image-set(url("../img/flotte-nacht.webp") type("image/webp"),
-                              url("../img/flotte-nacht.jpg") type("image/jpeg"));
+  background-image: url("../img/hero-action.jpg");
+  background-image: image-set(url("../img/hero-action.webp") type("image/webp"),
+                              url("../img/hero-action.jpg") type("image/jpeg"));
   transform: translate3d(0, var(--py, 0px), 0) scale(1.02);
   will-change: transform;
 }
@@ -273,9 +273,9 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 @media (max-width: 860px) {
   .hero-bild {
     background-position: 52% center;
-    background-image: url("../img/winterstrasse-hoch.jpg");
-    background-image: image-set(url("../img/winterstrasse-hoch.webp") type("image/webp"),
-                                url("../img/winterstrasse-hoch.jpg") type("image/jpeg"));
+    background-image: url("../img/hero-action-hoch.jpg");
+    background-image: image-set(url("../img/hero-action-hoch.webp") type("image/webp"),
+                                url("../img/hero-action-hoch.jpg") type("image/jpeg"));
   }
   /* Der seitliche Verlauf ergibt hier keinen Sinn mehr – der Text nimmt die
      ganze Breite ein. Also von oben nach unten, mit einem hellen Streifen
@@ -2343,34 +2343,172 @@ html:not(.js) .achse { display: none; }
 @media (max-width: 700px) { .fuss-gitter:has(> .fuss-leistungen) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 420px) { .fuss-gitter:has(> .fuss-leistungen) { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 420px) { .brotkrumen { letter-spacing: .06em; } .brotkrumen span { margin: 0 .3rem; } }
-#objekt-karte { height: clamp(380px, 64vh, 680px); }
 
-/* ------------------------------------------- Einsatzlage (24.11.2026)
-   Ersetzt das Glätte-Radar. Daten aus der GPS-App, siehe assets/js/lage.js. */
-.radar-wert dd small { font-size: .8rem; color: #7E9BAD; }
-.lage-karte-rahmen { border-radius: 14px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); overflow: hidden; }
-.lage-karte { display: block; width: 100%; height: auto; }
-.lage-karte text { font-family: var(--text, inherit); font-size: 15px; font-weight: 600; paint-order: stroke; stroke: #0A1822; stroke-width: 4px; stroke-linejoin: round; }
-.lage-karte-text { margin: .6rem 0 1.4rem; font-size: .82rem; color: #A9C3D4; }
-.lage-gebiete { list-style: none; margin: 0 0 1.6rem; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .1rem 1.8rem; }
-.lage-gebiete li { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; padding: .4rem 0; border-bottom: 1px solid rgba(255,255,255,.08); font-size: .92rem; }
-.lage-gebiete li.ist-hier .lage-name { color: var(--eis-hell); font-weight: 600; }
-.lage-name small { font-family: var(--mono); font-size: .62rem; letter-spacing: .12em; text-transform: uppercase; color: #7E9BAD; margin-left: .3rem; }
-.lage-zahl { font-family: var(--mono); text-align: right; }
-.lage-balken { display: block; height: 8px; border-radius: 100px; background: rgba(255,255,255,.08); overflow: hidden; }
-.lage-balken > span { display: block; height: 100%; border-radius: inherit; background: var(--eis); }
-.lage-kopf { font-family: var(--mono); font-size: .68rem; letter-spacing: .15em; text-transform: uppercase; color: #7E9BAD; margin: 0 0 .7rem; }
-.lage-prognose { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
-.lage-prognose li { display: grid; gap: .35rem; align-content: start; padding: .9rem 1rem; border-radius: 12px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); min-width: 0; }
-.lage-tag { font-size: .82rem; color: #C6D8E3; }
-.lage-prozent { font-family: var(--mono); font-size: 1.5rem; font-weight: 500; }
-.lage-text { font-size: .82rem; color: #A9C3D4; line-height: 1.4; }
-.lage-prognose li[data-stufe="hoch"] .lage-balken > span { background: var(--alarm); }
+/* ------------------------------------------- Einsatzlage als Winterkarte (17.12.2026)
+   Daten und Karte siehe assets/js/lage.js */
+.lage { position: relative; background: #0A1822; color: var(--weiss); overflow: hidden; }
+.lage-buehne { position: relative; display: grid; grid-template-rows: 1fr auto; min-height: min(860px, calc(100svh - 70px)); }
+.lage-karte { position: absolute; inset: 0; }
+.lage-karte canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .9s; }
+.lage-karte[data-da] canvas { opacity: 1; }
+.lage-karte::after { content: ""; position: absolute; inset: 0; pointer-events: none; background:
+  linear-gradient(90deg, rgba(10,24,34,.97) 0%, rgba(10,24,34,.94) 30%, rgba(10,24,34,.62) 41%, rgba(10,24,34,0) 54%),
+  linear-gradient(0deg, rgba(10,24,34,.96) 0%, rgba(10,24,34,.82) 130px, rgba(10,24,34,0) 250px),
+  linear-gradient(180deg, rgba(10,24,34,.8) 0%, rgba(10,24,34,0) 90px); }
+.lage-marken { position: absolute; inset: 0; z-index: 2; opacity: 0; transition: opacity .9s .3s; pointer-events: none; }
+.lage-karte[data-da] .lage-marken { opacity: 1; }
+.lage-marke { position: absolute; left: 0; top: 0; width: 0; height: 0; padding: 0; border: 0; background: none; color: var(--weiss); font: inherit; cursor: pointer; pointer-events: auto; }
+.lage-marke[hidden] { display: none; }
+.lage-marke i { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--weiss); border: 3px solid #0B7FC4; box-shadow: 0 0 0 1.5px #0A1822; }
+.lage-marke span { position: absolute; display: flex; align-items: center; gap: .45rem; white-space: nowrap; padding: .22rem .3rem .22rem .6rem; border-radius: 8px; background: rgba(10,24,34,.88); font-size: .86rem; font-weight: 600; line-height: 1.3; transition: background .2s; }
+.lage-marke b { min-width: 1.35rem; padding: 0 .3rem; border-radius: 5px; background: var(--salz); color: #0A1822; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lage-marke[data-seite="r"] span { left: 13px; top: -14px; }
+.lage-marke[data-seite="l"] span { right: 13px; top: -14px; }
+.lage-marke[data-seite="o"] span { left: 0; bottom: 12px; transform: translateX(-50%); }
+.lage-marke[data-seite="u"] span { left: 0; top: 12px; transform: translateX(-50%); }
+.lage-marke[data-seite="ur"] span { left: 0; top: 12px; transform: translateX(-43%); }
+.lage-marke:hover span, .lage-marke[aria-pressed="true"] span { background: #0077A8; }
+.lage-marke:focus-visible { outline: none; }
+.lage-marke:focus-visible span { outline: 3px solid var(--weiss); outline-offset: 2px; }
+.lage-innen { position: relative; z-index: 3; padding-top: clamp(3rem, 7vh, 5rem); padding-bottom: 1.5rem; pointer-events: none; }
+.lage-innen > * { max-width: 27rem; }
+.lage-innen button, .lage-innen a { pointer-events: auto; }
+.lage h2 { font-size: clamp(1.6rem, 2.5vw, 2.2rem); line-height: 1.14; text-wrap: balance; }
+@media (min-width: 961px) { .lage[data-start] h2 { white-space: nowrap; max-width: none; } }
+.lage-status { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .65rem; margin: 1.5rem 0 0; font-size: 1.05rem; }
+.lage-status .radar-punkt { margin: 0; }
+.lage-zahl { display: flex; align-items: center; gap: 1rem; margin: .3rem 0 1.1rem; font-size: 1.05rem; line-height: 1.35; }
+.lage-zahl > span:last-child { max-width: 11rem; }
+.lage-gross { font-family: var(--display); font-weight: 700; font-size: clamp(4.4rem, 8vw, 6.4rem); line-height: 1; letter-spacing: -.04em; }
+.lage-orte { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.4rem; border-top: 1px solid rgba(255,255,255,.2); }
+.lage-orte button { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 40px; padding: .3rem .1rem; border: 0; border-bottom: 1px solid rgba(255,255,255,.2); background: none; color: var(--weiss); font: inherit; font-size: .98rem; text-align: left; cursor: pointer; transition: color .2s, border-color .2s; }
+.lage-orte b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.lage-orte button:hover, .lage-orte button[aria-pressed="true"] { border-color: var(--eis-hell); color: var(--eis-hell); }
+.lage-orte button:focus-visible, .lage-knopf:focus-visible { outline: 3px solid var(--weiss); outline-offset: 2px; }
+.lage-knopf { min-height: 40px; padding: .4rem .9rem; border-radius: 9px; border: 1px solid rgba(255,255,255,.45); background: rgba(10,24,34,.88); color: var(--weiss); font: inherit; font-size: .88rem; font-weight: 600; cursor: pointer; }
+.lage-knopf:hover { background: #0077A8; border-color: #0077A8; }
+.lage-knopf[hidden] { display: none; }
+.lage-knoepfe { position: absolute; z-index: 4; top: 1.4rem; right: max(1.5rem, calc((100vw - 1180px) / 2)); display: flex; gap: .6rem; }
+.lage-fuss { position: relative; z-index: 3; padding-bottom: 1.2rem; }
+.lage-kopf { margin: 0 0 .7rem; font-weight: 600; font-size: .98rem; }
+.lage-prognose { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.8rem; }
+.lage-prognose li { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto; column-gap: 1rem; align-items: center; }
+.lage-prozent { grid-row: 1 / 3; font-family: var(--display); font-weight: 700; font-size: 2.5rem; line-height: 1; letter-spacing: -.03em; min-width: 5.6rem; }
+.lage-prozent small { font-size: .5em; letter-spacing: 0; }
+.lage-tag { font-weight: 600; align-self: end; }
+.lage-text-klein { font-size: .9rem; align-self: start; }
+.lage-balken { grid-column: 1 / -1; display: block; height: 5px; margin-top: .7rem; border-radius: 100px; background: rgba(255,255,255,.2); overflow: hidden; }
+.lage-balken > span { display: block; height: 100%; border-radius: inherit; background: var(--eis-hell); }
+.lage-prognose li[data-stufe="hoch"] .lage-balken > span { background: #FF6B6F; }
 .lage-prognose li[data-stufe="mittel"] .lage-balken > span { background: var(--salz); }
-.lage-prognose li[data-stufe="niedrig"] .lage-balken > span { background: var(--eis-hell); }
-.lage-demo { margin: 1.2rem 0 0; font-size: .82rem; color: #7E9BAD; }
-@media (max-width: 560px) {
-  .lage-prognose { grid-template-columns: minmax(0, 1fr); }
-  .lage-gebiete { column-gap: 1.1rem; }
-  .lage-karte text { font-size: 19px; }
+.lage-hinweis { max-width: 62rem; margin: 1.1rem 0 0; font-size: .8rem; line-height: 1.5; }
+.lage-hinweis a { color: inherit; }
+@media (max-width: 960px) {
+  .lage-buehne { display: block; min-height: 0; }
+  .lage-innen { padding-bottom: 1.6rem; }
+  .lage-innen > * { max-width: none; }
+  .lage-karte { position: relative; inset: auto; height: min(118vw, 620px); }
+  .lage-karte::after { background: linear-gradient(0deg, #0A1822 0%, rgba(10,24,34,0) 60px), linear-gradient(180deg, #0A1822 0%, rgba(10,24,34,0) 50px); }
+  .lage-knoepfe { top: auto; bottom: .8rem; right: 1.25rem; }
+  .lage-marke span { font-size: .74rem; padding: .12rem .2rem .12rem .4rem; gap: .3rem; border-radius: 6px; }
+  .lage-marke b { min-width: 1.1rem; padding: 0 .2rem; }
+  .lage-marke i { left: -5px; top: -5px; width: 10px; height: 10px; border-width: 2.5px; }
+  .lage-marke[data-seite="r"] span { left: 9px; top: -11px; } .lage-marke[data-seite="l"] span { right: 9px; top: -11px; }
+  .lage-fuss { padding-top: 1.4rem; padding-bottom: 2.5rem; }
 }
+@media (max-width: 680px) { .lage-prognose { grid-template-columns: minmax(0, 1fr); gap: 1.3rem; } }
+@media (prefers-reduced-motion: reduce) { .lage-karte canvas, .lage-marken { transition: none; } }
+
+/* ------------------------------------------- Objekt-Check als Karten-Werkzeug (17.12.2026) */
+.wrap-karte { --wrap: 1360px; }
+.oc { scroll-margin-top: 84px; }
+.oc .check-schritt { color: var(--weiss); } .oc .check-schritt[aria-current="step"] { color: var(--eis-hell); }
+.oc[data-schritt-an="1"] .werkzeug-koerper, .oc[data-schritt-an="2"] .werkzeug-koerper, .oc:not([data-schritt-an]) .werkzeug-koerper { padding: 0; }
+.oc-start[data-aktiv="true"] { position: relative; display: flex; align-items: center; min-height: clamp(460px, 62vh, 600px); padding: clamp(1.2rem, 3vw, 2.6rem); }
+.oc-bild { position: absolute; inset: 0; overflow: hidden; border-radius: 0 0 var(--r-l) var(--r-l); }
+.oc-bild img, .oc-demo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.oc-bild img { filter: brightness(.82) saturate(.85); }
+.oc-demo-grenzen { fill: none; stroke: #FFFFFF; stroke-width: 2; stroke-opacity: .6; }
+.oc-demo-flaeche { fill: #009EE0; fill-opacity: .5; stroke: #FFFFFF; stroke-width: 6; stroke-linejoin: round; fill-rule: evenodd; }
+.oc-demo-schild rect { fill: #0A1822; } .oc-demo-schild text { fill: #FFFFFF; font: 700 36px var(--display); }
+@media (prefers-reduced-motion: no-preference) {
+  .oc-demo-flaeche { stroke-dasharray: 100; animation: oc-linie 9s ease-in-out infinite; }
+  .oc-demo-schild { animation: oc-schild 9s ease-in-out infinite; }
+}
+@keyframes oc-linie { 0% { stroke-dashoffset: 100; fill-opacity: 0; } 22% { stroke-dashoffset: 0; fill-opacity: 0; } 32%, 92% { stroke-dashoffset: 0; fill-opacity: .5; stroke-opacity: 1; } 100% { stroke-dashoffset: 0; fill-opacity: 0; stroke-opacity: 0; } }
+@keyframes oc-schild { 0%, 30% { opacity: 0; } 36%, 92% { opacity: 1; } 100% { opacity: 0; } }
+.oc-suche { position: relative; z-index: 2; width: min(100%, 430px); padding: clamp(1.3rem, 2.4vw, 2rem); border-radius: 16px; background: rgba(10,24,34,.95); color: var(--weiss); }
+.oc-suche-titel { margin: 0 0 1.1rem; font-family: var(--display); font-weight: 700; font-size: 1.55rem; line-height: 1.2; }
+.oc-suche form { display: grid; gap: .7rem; }
+.oc-suche .etikett { color: var(--weiss); margin: 0; }
+.oc-suche input { width: 100%; min-height: 54px; background: var(--weiss); color: var(--nacht); border: 2px solid var(--weiss); border-radius: 10px; font-size: 1.05rem; }
+.oc-suche input::placeholder { color: #5A6A75; opacity: 1; }
+.oc-suche input:focus { outline: 3px solid var(--eis); outline-offset: 1px; }
+.oc-suche .btn { justify-content: center; min-height: 54px; }
+.oc-suche #adresse-treffer:not(:empty) { margin-top: 1rem; max-height: 260px; overflow: auto; }
+.oc-klein { margin: 1rem 0 0; font-size: .9rem; }
+.oc-quelle { position: absolute; right: .7rem; bottom: .6rem; z-index: 2; margin: 0; padding: .15rem .5rem; border-radius: 5px; background: rgba(10,24,34,.85); color: var(--weiss); font-size: .72rem; }
+
+.oc-zeichnen[data-aktiv="true"] { display: grid; grid-template-columns: minmax(0, 1fr) 340px; }
+.oc-zeichnen .karte-huelle { border: 0; border-radius: 0 0 0 var(--r-l); }
+#objekt-karte { height: clamp(460px, calc(78vh - 68px), 720px); }
+.oc-leiste { display: flex; flex-direction: column; gap: 1.1rem; max-height: clamp(528px, 78vh, 788px); overflow: auto; padding: 1.3rem; color: var(--weiss); border-left: 1px solid rgba(255,255,255,.14); }
+.oc-titel { margin: 0 0 .6rem; font-weight: 600; font-size: .95rem; }
+.oc-modi { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.oc-modus { display: grid; justify-items: start; align-content: space-between; gap: .45rem; min-height: 74px; padding: .75rem .8rem; border-radius: 11px; border: 1.5px solid rgba(255,255,255,.28); background: transparent; color: var(--weiss); font: inherit; font-size: .88rem; font-weight: 600; text-align: left; line-height: 1.25; cursor: pointer; transition: background .2s, border-color .2s; }
+.oc-modus[hidden] { display: none; }
+.oc-modus:hover { border-color: var(--eis-hell); }
+.oc-modus[aria-checked="true"] { background: #0077A8; border-color: #0077A8; }
+.oc-modus:focus-visible, .oc-art:focus-visible { outline: 3px solid var(--weiss); outline-offset: 2px; }
+.oc-arten { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+.oc-arten .wahl.oc-art { width: auto; display: inline-flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: .5rem; min-height: 40px; padding: .35rem .8rem .35rem .6rem; border-radius: 9px; color: var(--weiss); transform: none; }
+.oc-art .wahl-ikon { width: 14px; height: 14px; border-radius: 4px; border: 0; background: var(--markefarbe) !important; }
+.oc-art .wahl-ikon svg { display: none; }
+.oc-art .wahl-text strong { font-size: .86rem; color: var(--weiss); }
+.oc-art.aktiv { border-color: var(--weiss); background: rgba(255,255,255,.14); }
+.oc-ergebnis { margin-top: auto; padding-top: 1.1rem; border-top: 1px solid rgba(255,255,255,.2); }
+.oc-summe { margin: 0; font-family: var(--display); font-weight: 700; font-size: 1.5rem; line-height: 1.2; }
+.oc .flaechen-liste { list-style: none; padding: 0; margin: .9rem 0 0; gap: 0; }
+.oc .flaeche-zeile { padding: .5rem 0; gap: .65rem; border: 0; border-bottom: 1px solid rgba(255,255,255,.16); border-radius: 0; background: none; }
+.oc .flaeche-farbe { width: 14px; height: 14px; border-radius: 4px; }
+.oc .flaeche-art small { display: block; font-weight: 400; font-size: .78rem; }
+.oc .flaeche-qm { font-family: var(--body); font-weight: 600; font-size: .95rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.oc .flaeche-weg { min-width: 32px; min-height: 32px; color: var(--weiss); }
+.oc-weiter { width: 100%; justify-content: center; margin-top: 1rem; position: sticky; bottom: 0; }
+.oc .karte-werkzeuge { top: .9rem; left: .9rem; right: auto; border-radius: 10px; }
+.oc .karte-werkzeuge button { min-height: 36px; border-radius: 7px; color: #33424D; }
+.oc .karte-werkzeuge button[aria-pressed="true"] { color: var(--weiss); }
+.oc .karte-werkzeuge button:disabled { color: #6B7780; cursor: default; }
+.oc-fuss { display: flex; align-items: center; justify-content: space-between; gap: .8rem 1.2rem; min-height: 68px; padding: .7rem 1.2rem; background: #0A1822; border-top: 1px solid rgba(255,255,255,.14); }
+.oc .karte-tipp { position: static; max-width: none; margin: 0; padding: 0; background: none; font-size: .98rem; font-weight: 500; }
+.oc-zeichenleiste { display: flex; flex: none; gap: .5rem; }
+.oc-zeichenleiste[hidden] { display: none; }
+.oc-zeichenleiste .btn { white-space: nowrap; }
+.oc-zeichenleiste .btn-linie { color: var(--weiss); }
+.oc-zeichenleiste .btn:disabled { display: none; }
+.karte-huelle:not([data-modus="grundstueck"]) .leaflet-grab { cursor: crosshair; }
+.oc-meins { animation: oc-puls 1.6s ease-in-out infinite; }
+@keyframes oc-puls { 50% { fill-opacity: .5; } }
+.oc-neu { animation: oc-raeumen 1.3s ease-out; }
+@keyframes oc-raeumen { 0%, 25% { fill: #FFFFFF; fill-opacity: .95; stroke: #FFFFFF; } }
+.oc-schnee { animation: oc-schneit .9s ease-out; }
+@keyframes oc-schneit { from { fill-opacity: 0; } }
+.leaflet-tooltip.oc-masse { padding: .28rem .6rem; border: 0; border-radius: 7px; background: #0A1822; color: #FFFFFF; box-shadow: 0 2px 10px rgba(0,0,0,.35); font: 700 .92rem var(--display); font-variant-numeric: tabular-nums; }
+.leaflet-tooltip.oc-masse::before { display: none; }
+.oc .leaflet-pane svg { max-width: none !important; max-height: none !important; }
+.oc-griff { border-radius: 50%; background: var(--weiss); border: 4px solid #0077A8; box-shadow: 0 1px 6px rgba(0,0,0,.5); cursor: move; }
+.oc .leaflet-control-zoom.leaflet-bar a { width: 40px; height: 40px; line-height: 40px; }
+@media (prefers-reduced-motion: reduce) { .oc-meins, .oc-neu, .oc-schnee { animation: none; } }
+@media (max-width: 960px) {
+  .oc-zeichnen[data-aktiv="true"] { grid-template-columns: minmax(0, 1fr); }
+  .oc-zeichnen .karte-huelle { border-radius: 0; }
+  #objekt-karte { height: min(66svh, 560px); }
+  .oc-leiste { max-height: none; overflow: visible; border-left: 0; }
+  .oc-fuss { flex-wrap: wrap; } .oc-weiter { position: static; }
+  .oc-start[data-aktiv="true"] { align-items: flex-end; min-height: 620px; padding: 1rem 1rem 2.4rem; }
+  /* Bild und eingezeichnete Fläche behalten dasselbe Seitenverhältnis, sonst verrutschen sie gegeneinander */
+  .oc-bild img, .oc-demo { inset: 0 auto auto 50%; width: auto; max-width: none !important; height: 360px !important; max-height: none !important; aspect-ratio: 2 / 1; transform: translateX(-60.5%); }
+}
+.oc .bilanz-zahl small { letter-spacing: 0; white-space: normal; }
+.oc .bilanz .objekt-karte-mini span, .oc .bilanz .etikett { color: var(--weiss); }
+.oc-summe { white-space: pre-line; }
