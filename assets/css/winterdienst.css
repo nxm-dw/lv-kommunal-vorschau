@@ -2507,8 +2507,51 @@ html:not(.js) .achse { display: none; }
   .oc-fuss { flex-wrap: wrap; } .oc-weiter { position: static; }
   .oc-start[data-aktiv="true"] { align-items: flex-end; min-height: 620px; padding: 1rem 1rem 2.4rem; }
   /* Bild und eingezeichnete Fläche behalten dasselbe Seitenverhältnis, sonst verrutschen sie gegeneinander */
-  .oc-bild img, .oc-demo { inset: 0 auto auto 50%; width: auto; max-width: none !important; height: 360px !important; max-height: none !important; aspect-ratio: 2 / 1; transform: translateX(-60.5%); }
+  .oc-bild img, .oc-demo { inset: 0 auto auto 50%; width: auto; max-width: none !important; height: 360px !important; max-height: none !important; aspect-ratio: 2 / 1; transform: translateX(-64%); }
 }
 .oc .bilanz-zahl small { letter-spacing: 0; white-space: normal; }
 .oc .bilanz .objekt-karte-mini span, .oc .bilanz .etikett { color: var(--weiss); }
 .oc-summe { white-space: pre-line; }
+
+/* ------------------------------- Objekt-Check: Räumpflicht zuerst (17.12.2026) */
+.oc-seiten { list-style: none; margin: 0; padding: 0; border-top: 1px solid rgba(255,255,255,.2); }
+.oc-seiten li { border-bottom: 1px solid rgba(255,255,255,.2); }
+.oc-seite { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: .7rem; width: 100%; min-height: 54px; padding: .45rem 0; border: 0; background: none; color: var(--weiss); font: inherit; text-align: left; cursor: pointer; }
+.oc-seite-name { font-weight: 600; font-size: .95rem; line-height: 1.25; }
+.oc-seite small { display: block; margin-top: .1rem; font-weight: 400; font-size: .8rem; }
+.oc-haken { width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--weiss); display: grid; place-items: center; }
+.oc-seite[aria-checked="true"] .oc-haken { background: var(--salz); border-color: var(--salz); }
+.oc-seite[aria-checked="true"] .oc-haken::after { content: ""; width: 6px; height: 11px; margin-top: -3px; border: solid #0A1822; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.oc-leer { padding: .8rem 0; font-size: .92rem; }
+.oc-breite { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: .8rem; font-weight: 600; font-size: .95rem; }
+.oc-stufen { display: inline-flex; align-items: center; border: 1.5px solid rgba(255,255,255,.45); border-radius: 10px; color: var(--weiss); overflow: hidden; }
+.oc-stufen[hidden] { display: none; }
+.oc-stufen button { width: 40px; height: 40px; border: 0; background: rgba(255,255,255,.12); color: var(--weiss); font: 600 1.25rem/1 var(--body); cursor: pointer; }
+.oc-stufen button:hover { background: #0077A8; }
+.oc-stufen output { min-width: 4.6rem; text-align: center; font-weight: 700; font-size: .98rem; }
+.oc-regel { margin: .6rem 0 0; font-size: .82rem; line-height: 1.45; }
+.oc-modus[aria-pressed="true"] { background: #0077A8; border-color: #0077A8; }
+.oc .oc-modus { display: flex; align-items: center; gap: .6rem; min-height: 52px; padding: .4rem .7rem; }
+.oc-modus svg { flex: none; }
+.oc-mehr { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; margin: .7rem 0 0; }
+.oc-mehr button { min-height: 32px; padding: 0; border: 0; background: none; color: var(--weiss); font: inherit; font-size: .88rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.oc-mehr button[aria-pressed="true"] { color: var(--eis-hell); }
+.oc-mehr button[hidden] { display: none; }
+.oc-seite:focus-visible, .oc-mehr button:focus-visible, .oc-stufen button:focus-visible { outline: 3px solid var(--weiss); outline-offset: -3px; border-radius: 6px; }
+.oc .flaechen-liste:empty { display: none; }
+.leaflet-tooltip.oc-masse--pflicht { background: var(--salz); color: #0A1822; }
+.karte-huelle[data-modus="wahl"] .leaflet-grab { cursor: grab; }
+.oc-zeichenleiste { align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.oc-leiste { justify-content: flex-start; }
+.oc-ergebnis { position: sticky; bottom: -1.3rem; margin-inline: -1.3rem; margin-bottom: -1.3rem; padding: 1rem 1.3rem 1.3rem; background: var(--nacht-2); }
+.oc-ergebnis .oc-titel { margin-bottom: .2rem; }
+.oc-ergebnis .oc-weiter { position: static; margin-top: .8rem; }
+.oc-demo-grund { fill: #FFFFFF; fill-opacity: .12; stroke: #FFFFFF; stroke-width: 4; stroke-linejoin: round; }
+.oc .oc-demo-flaeche { fill: var(--salz); stroke: #0A1822; stroke-width: 3; }
+.oc .oc-demo-schild rect { fill: var(--salz); } .oc .oc-demo-schild text { fill: #0A1822; }
+@media (prefers-reduced-motion: no-preference) {
+  .oc .oc-demo-flaeche { stroke-dasharray: none; animation: oc-streifen 8s ease-in-out infinite; }
+}
+@keyframes oc-streifen { 0%, 8% { fill: #FFFFFF; fill-opacity: 1; } 30%, 90% { fill: #FFB01F; fill-opacity: 1; } 100% { fill: #FFFFFF; fill-opacity: 1; } }
+@media (max-width: 960px) { .oc-ergebnis { position: static; } .oc-zeichenleiste { flex: 1 1 100%; justify-content: flex-start; } }
+.oc .bilanz-zahl { font-variant-numeric: normal; }

@@ -264,7 +264,7 @@ LVK.spanne = function (objekte) {
   var von = LVK.preise.grundgebuehr.von, bis = LVK.preise.grundgebuehr.bis;
   objekte.forEach(function (o) {
     o.flaechen.forEach(function (f) {
-      if (f.lm) {
+      if (f.lm && LVK.preise.proLm[f.art]) {
         var l = LVK.preise.proLm[f.art] || { von: 0, bis: 0 };
         von += f.lm * l.von; bis += f.lm * l.bis;
         return;
