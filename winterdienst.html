@@ -280,7 +280,7 @@
       <li><a href="winterdienst-technik"><strong>Technik und Fuhrpark</strong><small>Fahrzeuge und Streulager</small></a></li>
       </ul></div>
       </div>
-      <a class="navi-feature" href="#objekt-check"><strong>Objekt-Check</strong><small>Fläche einzeichnen und in zwei Minuten einen Preisrahmen sehen.</small><span class="navi-feature-pfeil"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></a>
+      <a class="navi-feature" href="#objekt-check"><strong>Objekt-Check</strong><small>Gehweg vor Ihrem Grundstück in zwei Minuten ausmessen.</small><span class="navi-feature-pfeil"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></a>
       </div></details>
       <details class="navi-gruppe"><summary>Regionen</summary>
       <div class="navi-panel"><div class="navi-spalten">
@@ -297,7 +297,7 @@
       <details class="navi-gruppe"><summary>Werkzeuge</summary>
       <div class="navi-panel"><div class="navi-spalten">
       <div class="navi-spalte"><p class="navi-kopf">Selbst prüfen</p><ul>
-      <li><a href="#objekt-check"><strong>Objekt-Check</strong><small>Fläche und Preisrahmen</small></a></li>
+      <li><a href="#objekt-check"><strong>Objekt-Check</strong><small>Gehweg und Flächen messen</small></a></li>
       <li><a href="#radar"><strong>Einsatzlage</strong><small>Fahrzeuge und Einsatzprognose</small></a></li>
       <li><a href="#raeumpflicht"><strong>Räumpflicht-Check</strong><small>Was die Satzung verlangt</small></a></li>
       <li><a href="#nacht"><strong>Eine Winternacht</strong><small>Ein Einsatz von 21 bis 7 Uhr</small></a></li>
@@ -379,6 +379,7 @@
       <h2 class="d-l" id="lage-titel">Sind wir gerade&nbsp;unterwegs?</h2>
       <p class="lage-status" id="lage-status" aria-live="polite"><span class="lade">Einsatzlage wird&nbsp;geladen</span></p>
       <p class="lage-zahl" id="lage-zahl"></p>
+      <p class="lage-orte-kopf">Fahrzeuge je&nbsp;Ort</p>
       <ul class="lage-orte" id="lage-orte" aria-label="Fahrzeuge je Ort, ein Klick zeigt den Ort auf der Karte"></ul>
     </div>
     <div class="lage-karte" id="lage-karte">
@@ -451,14 +452,12 @@
         <!-- Schritt 2 -->
         <div class="check-buehne oc-zeichnen" data-buehne="2">
           <div class="karte-huelle" id="karte-huelle">
-            <div id="objekt-karte" role="application" aria-label="Luftbild zum Auswählen und Einzeichnen der zu räumenden Flächen"></div>
-            <div class="karte-werkzeuge" role="group" aria-label="Kartenansicht">
-              <button type="button" id="ansicht-sat" aria-pressed="true">Luftbild</button>
-              <button type="button" id="ansicht-karte" aria-pressed="false">Karte</button>
-              <button type="button" id="ansicht-schnee" aria-pressed="false" disabled>Mit&nbsp;Schnee</button>
-            </div>
-            <div class="oc-fuss">
+            <div class="oc-fuss" id="oc-fuss">
             <p class="karte-tipp" id="karte-tipp" aria-live="polite">Wir suchen Ihr&nbsp;Grundstück.</p>
+            <div class="oc-frage" id="oc-frage" hidden>
+              <button class="btn btn-klein" type="button" id="oc-ja">Ja, stimmt</button>
+              <button class="btn btn-klein oc-nein" type="button" id="oc-nein">Nein, anderes&nbsp;Haus</button>
+            </div>
             <div class="oc-zeichenleiste" id="oc-zeichenleiste" hidden>
               <span class="oc-stufen" id="oc-linienbreite" role="group" aria-label="Breite" hidden><button type="button" data-linienbreite="-1" aria-label="Schmaler">−</button><output id="oc-linienbreite-wert">1,50 m</output><button type="button" data-linienbreite="1" aria-label="Breiter">+</button></span>
               <button class="btn btn-linie btn-klein" type="button" id="oc-abbrechen">Abbrechen</button>
@@ -466,35 +465,53 @@
               <button class="btn btn-primaer btn-klein" type="button" id="flaeche-fertig" disabled>Fläche&nbsp;abschließen</button>
             </div>
             </div>
+            <div class="oc-karte">
+            <div id="objekt-karte" role="application" aria-label="Luftbild zum Auswählen und Einzeichnen der zu räumenden Flächen"></div>
+            <div class="karte-werkzeuge" role="group" aria-label="Kartenansicht">
+              <button type="button" id="ansicht-sat" aria-pressed="true">Luftbild</button>
+              <button type="button" id="ansicht-karte" aria-pressed="false">Karte</button>
+              <button type="button" id="ansicht-schnee" aria-pressed="false" disabled>Mit&nbsp;Schnee</button>
+            </div>
+            </div>
           </div>
           <div class="oc-leiste">
             <div id="oc-pflicht">
               <p class="oc-titel" id="oc-titel-pflicht">Ihr Gehweg zur&nbsp;Straße</p>
               <ul class="oc-seiten" id="oc-seiten" aria-labelledby="oc-titel-pflicht"></ul>
-              <div class="oc-breite" role="group" aria-label="Räumbreite des Gehwegs">
-                <span>Räumbreite</span>
-                <span class="oc-stufen"><button type="button" data-breite="-1" aria-label="Schmaler">−</button><output id="oc-breite-wert">1,50 m</output><button type="button" data-breite="1" aria-label="Breiter">+</button></span>
+              <div class="oc-quer" id="oc-quer">
+                <p class="oc-quer-wert"><strong id="oc-breite-wert">1,50 m</strong><span id="oc-breite-sinn">Platz für zwei&nbsp;Personen</span></p>
+                <svg viewBox="0 0 336 114" aria-hidden="true" focusable="false">
+                  <path class="oq-mauer" d="M0 44h24v46H0z"/><path class="oq-schnee" d="M0 44c0-9 5-13 12-13s12 4 12 13z"/>
+                  <path class="oq-boden" d="M0 90h336v7H0z"/>
+                  <rect class="oq-frei" id="oc-quer-frei" x="30" y="90" width="84" height="7"/>
+                  <g id="oc-quer-schnee" transform="translate(114 0)"><path class="oq-schnee" d="M0 90c3-19 12-31 24-31 14 0 17 9 30 10 12 1 20 4 34 4h260v17z"/></g>
+                  <g class="oq-personen" transform="translate(0 5)"><g data-person><circle cx="0" cy="9" r="7"/><path d="M-9 25c0-5 4-8 9-8s9 3 9 8v22c0 2-3 2-3 0V30h-1.5v55c0 3-5 3-5 0V56h-1v29c0 3-5 3-5 0V30H-6v17c0 2-3 2-3 0z"/></g><g data-person><circle cx="0" cy="9" r="7"/><path d="M-9 25c0-5 4-8 9-8s9 3 9 8v22c0 2-3 2-3 0V30h-1.5v55c0 3-5 3-5 0V56h-1v29c0 3-5 3-5 0V30H-6v17c0 2-3 2-3 0z"/></g><g data-person><circle cx="0" cy="9" r="7"/><path d="M-9 25c0-5 4-8 9-8s9 3 9 8v22c0 2-3 2-3 0V30h-1.5v55c0 3-5 3-5 0V56h-1v29c0 3-5 3-5 0V30H-6v17c0 2-3 2-3 0z"/></g></g>
+                  <path class="oq-mass" id="oc-quer-mass" d="M30 101v10M30 106H114M114 101v10"/>
+                </svg>
+                <input type="range" id="oc-breite" min="1" max="5" step="0.25" value="1.5" aria-label="Räumbreite des Gehwegs">
               </div>
               <p class="oc-regel" id="oc-regel"></p>
             </div>
             <div>
               <p class="oc-titel" id="oc-titel-extra">Soll noch etwas geräumt&nbsp;werden?</p>
               <div class="oc-modi" role="group" aria-labelledby="oc-titel-extra">
-                <button type="button" class="oc-modus" aria-pressed="false" data-werkzeug="zugang"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4h10v17M3 21h18M12 12.5h.01"/></svg><span>Zugang zum Haus</span></button>
-                <button type="button" class="oc-modus" aria-pressed="false" data-werkzeug="zufahrt"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21 10 3M16 21 14 3M12 6v2M12 12v2M12 18v2"/></svg><span>Zufahrt</span></button>
-                <button type="button" class="oc-modus" aria-pressed="false" data-werkzeug="flaeche"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4zM9.5 16V8h3.5a2.5 2.5 0 0 1 0 5H9.5"/></svg><span>Parkplatz oder Hof</span></button>
-                <button type="button" class="oc-modus" aria-pressed="false" id="oc-ganz"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8 13 3l7 6-2 11-12 1L4 8Z"/></svg><span>Ganzes Grundstück</span></button>
+                <button type="button" class="oc-modus" aria-pressed="false" data-werkzeug="zugang" data-art="Zugang zum Haus" data-hinweis=""><svg viewBox="0 0 84 56" width="84" height="56" aria-hidden="true" focusable="false"><path class="op-grund" d="M8 3h68v39H8z"/><path class="op-strasse" d="M0 47h84v9H0z"/><path class="op-strich" d="M4 51.5h10M22 51.5h10M40 51.5h10M58 51.5h10M76 51.5h8"/><path class="op-an op-an--zugang" d="M26 30h6v12h-6z"/><path class="op-haus" d="M16 9h26v21H16z"/><path class="op-first" d="M16 19.5h26"/><path class="op-haus" d="M56 9h14v13H56z"/></svg><span>Zugang zum Haus<small></small></span></button>
+                <button type="button" class="oc-modus" aria-pressed="false" data-werkzeug="zufahrt" data-art="Zufahrt" data-hinweis=""><svg viewBox="0 0 84 56" width="84" height="56" aria-hidden="true" focusable="false"><path class="op-grund" d="M8 3h68v39H8z"/><path class="op-strasse" d="M0 47h84v9H0z"/><path class="op-strich" d="M4 51.5h10M22 51.5h10M40 51.5h10M58 51.5h10M76 51.5h8"/><path class="op-an op-an--zufahrt" d="M57 22h12v20H57z"/><path class="op-haus" d="M16 9h26v21H16z"/><path class="op-first" d="M16 19.5h26"/><path class="op-haus" d="M56 9h14v13H56z"/></svg><span>Zufahrt<small></small></span></button>
+                <button type="button" class="oc-modus" aria-pressed="false" data-werkzeug="flaeche" data-art="Parkplatz oder Hof" data-hinweis=""><svg viewBox="0 0 84 56" width="84" height="56" aria-hidden="true" focusable="false"><path class="op-grund" d="M8 3h68v39H8z"/><path class="op-strasse" d="M0 47h84v9H0z"/><path class="op-strich" d="M4 51.5h10M22 51.5h10M40 51.5h10M58 51.5h10M76 51.5h8"/><path class="op-an op-an--hof" d="M44 25h30v15H44z"/><path class="op-linie" d="M51.5 25v15M59 25v15M66.5 25v15"/><path class="op-haus" d="M16 9h26v21H16z"/><path class="op-first" d="M16 19.5h26"/><path class="op-haus" d="M56 9h14v13H56z"/></svg><span>Parkplatz oder&nbsp;Hof<small></small></span></button>
+                <button type="button" class="oc-modus" aria-pressed="false" id="oc-ganz" data-art="Ganzes Grundstück" data-hinweis=""><svg viewBox="0 0 84 56" width="84" height="56" aria-hidden="true" focusable="false"><path class="op-grund" d="M8 3h68v39H8z"/><path class="op-strasse" d="M0 47h84v9H0z"/><path class="op-strich" d="M4 51.5h10M22 51.5h10M40 51.5h10M58 51.5h10M76 51.5h8"/><path class="op-an op-an--ganz" d="M8 3h68v39H8z"/><path class="op-haus" d="M16 9h26v21H16z"/><path class="op-first" d="M16 19.5h26"/><path class="op-haus" d="M56 9h14v13H56z"/></svg><span>Ganzes Grundstück<small></small></span></button>
               </div>
               <ul class="flaechen-liste" id="flaechen-liste"></ul>
               <p class="oc-mehr">
-                <button type="button" aria-pressed="false" data-werkzeug="gehweg">Gehweg selbst&nbsp;einzeichnen</button>
+                <button type="button" aria-pressed="false" data-werkzeug="gehweg">Gehweg&nbsp;zeichnen</button>
                 <button type="button" aria-pressed="false" data-werkzeug="abzug" id="oc-aussparen" hidden>Fläche&nbsp;aussparen</button>
               </p>
             </div>
             <div class="oc-ergebnis">
-              <p class="oc-titel">Das räumen&nbsp;wir</p>
-              <p class="oc-summe" id="summe-text" aria-live="polite">Noch keine&nbsp;Fläche</p>
-              <button class="btn btn-primaer oc-weiter" type="button" id="zu-schritt-3" disabled>Weiter zum&nbsp;Betrieb</button>
+              <div>
+                <p class="oc-summe"><span aria-hidden="true"><b id="summe-text">0</b>&nbsp;m²</span><span class="nur-sr" id="summe-laut" aria-live="polite"></span></p>
+                <p class="oc-summe-teile" id="summe-teile">Wir suchen Ihr&nbsp;Grundstück.</p>
+              </div>
+              <button class="btn oc-weiter" type="button" id="zu-schritt-3" disabled>Weiter</button>
             </div>
           </div>
         </div>

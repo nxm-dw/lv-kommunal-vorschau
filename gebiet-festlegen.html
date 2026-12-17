@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="format-detection" content="telephone=no">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Einsatzgebiet festlegen | LV Kommunal</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0A1822">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/instrument-sans-400-700-latin.woff2">
+<link rel="stylesheet" href="assets/fonts/fonts.css">
+<link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="assets/css/gebiet-festlegen.css">
+</head>
+<body>
+<!-- Interne Arbeitsseite für LV Kommunal. Nirgends verlinkt. Der Zugang steckt
+     im Link hinter dem #, ohne ihn lädt und speichert die Seite nichts. -->
+<header class="kopf">
+  <img src="assets/img/logo-hell.png" alt="LV Kommunal Winterdienst GmbH" width="335" height="85">
+  <p class="stand" id="stand" role="status">Wird geladen</p>
+</header>
+
+<main id="inhalt">
+  <div class="einleitung">
+    <h1>Wo arbeitet&nbsp;ihr?</h1>
+    <p>Hakt für jeden Ort an, was ihr dort macht. Vorausgefüllt ist, was heute auf der Website steht. Alles wird sofort gespeichert, ihr könnt jederzeit aufhören und später&nbsp;weitermachen.</p>
+  </div>
+
+  <p class="sperre" id="sperre" hidden></p>
+
+  <div id="werkzeug" hidden>
+    <div class="leiste">
+      <p class="leiste-titel" id="leiste-titel">Auf der Karte&nbsp;eintragen</p>
+      <div class="wahl" id="wahl" role="group" aria-labelledby="leiste-titel"></div>
+      <button type="button" class="zurueck" id="zurueck" disabled>Rückgängig</button>
+    </div>
+
+    <div class="gitter">
+      <section class="karte-teil" aria-label="Karte">
+        <p class="ansage" id="ansage" aria-live="polite"></p>
+        <div id="karte"></div>
+        <ul class="legende" aria-label="Legende">
+          <li><span class="muster muster--voll"></span>wird gemacht</li>
+          <li><span class="muster muster--teil"></span>teilweise</li>
+          <li><span class="muster"></span>nicht</li>
+        </ul>
+      </section>
+
+      <section class="liste-teil" aria-label="Liste der Orte">
+        <div class="suche">
+          <label for="suche">Ort suchen</label>
+          <input type="search" id="suche" autocomplete="off" placeholder="zum Beispiel Niedernhausen">
+        </div>
+        <div class="spalten" id="spalten" aria-hidden="true"></div>
+        <div id="liste"></div>
+      </section>
+    </div>
+
+    <section class="schluss" aria-label="Abschluss">
+      <div>
+        <label for="notiz">Gibt es noch etwas zu beachten?</label>
+        <p class="klein" id="notiz-hilfe">Zum Beispiel: nur ab einer bestimmten Größe, nur Hauptstraßen, ein Ort fehlt in der&nbsp;Liste.</p>
+        <textarea id="notiz" rows="4" maxlength="5000" aria-describedby="notiz-hilfe"></textarea>
+      </div>
+      <div class="fertig">
+        <p id="fertig-text">Alles eingetragen? Dann übernehmen wir es in Karte, Objekt-Check und&nbsp;Texte.</p>
+        <button type="button" id="fertig">Wir sind&nbsp;fertig</button>
+      </div>
+    </section>
+  </div>
+  <p class="quelle">Gemeindegrenzen: © GeoBasis-DE / BKG, <a href="https://www.govdata.de/dl-de/by-2-0" rel="noopener">dl-de/by-2-0</a>, vereinfacht. Ortsteile: © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a>.</p>
+</main>
+<noscript><p class="sperre">Diese Seite braucht JavaScript.</p></noscript>
+<script src="assets/vendor/leaflet/leaflet.js"></script>
+<script src="assets/js/gebiet-festlegen.js"></script>
+</body>
+</html>

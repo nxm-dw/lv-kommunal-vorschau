@@ -118,6 +118,8 @@
   /* Kennt die Adresssuche die Hausnummer nicht, hilft das Kataster weiter:
      dafür merken wir uns die getippte Nummer, bevor das Feld überschrieben wird. */
   var getippteNummer = "";
+  /* Kartenbibliothek liegt auf dem eigenen Server: schon beim Antippen des Feldes holen */
+  $("adresse").addEventListener("focus", function () { ladeKarte().catch(function () {}); }, { once: true });
   $("adresse").addEventListener("input", function (e) {
     if (!e.isTrusted) return;
     var t = this.value.match(/\D\s(\d{1,3}\s?[a-z]?)(?![\wäöüß])/i);
@@ -143,6 +145,7 @@
       gefahren: []
     });
     aktuell = objekte.length - 1;
+    ladeVorab(objekte[aktuell]);
 
     if (g) {
       treffer.innerHTML = '<p class="gebiet-satz gebiet-satz--' + g.status + '">' +
@@ -189,7 +192,7 @@
     [/^Wiesbaden/, 1.5, "Satzung Wiesbaden: mindestens 1 Meter räumen, bei Glätte mindestens 1,50 Meter streuen."],
     [/^Limburg/, 1.5, "Satzung Limburg: Gehweg in einer Breite von 1,50 Meter."],
     [/^Mainz$/, 1.5, "Satzung Mainz: 1,50 Meter, bei schmalerem Gehweg mindestens 1 Meter."],
-    [/^Idstein/, 1.5, "Satzung Idstein: Zugänge mindestens 1,25 Meter, bei Eisglätte den Gehweg in voller Breite streuen. 1,50 Meter ist unser Richtwert."]
+    [/^Idstein/, 1.5, "Satzung Idstein: bei Eisglätte den Gehweg in voller Breite streuen. 1,50 Meter ist unser Richtwert."]
   ];
   var LINIEN = {
     gehweg:  { art: "Gehweg", farbe: "#FFB01F", breite: 1.5, knopf: "Gehweg übernehmen", tipp: "Gehweg entlangklicken, vom Anfang über die Knicke bis zum Ende." },
@@ -200,16 +203,117 @@
   var GANZ = { art: "Ganzes Grundstück", farbe: "#009EE0" };
 
   var GML = "http://www.opengis.net/gml/3.2";
-  var flurstuecke = {}, gebaeude = {}, strassen = {}, geladen = [], laedt = 0, katasterFehler = false;
+  var flurstuecke = {}, gebaeude = {}, strassen = {}, laedt = 0, katasterFehler = false;
   var ebeneKataster = null, ebeneFlaechen = null, ebeneEntwurf = null, ebeneSchnee = null;
   var entwurf = [], maus = null, schnee = false, modus = "wahl";
   var grob = matchMedia("(pointer: coarse)").matches, ruhigeBewegung = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  /* Ausschnitte sind überall [Süd, West, Nord, Ost] */
+  function ausschnitt(g) { return [g.getSouth(), g.getWest(), g.getNorth(), g.getEast()]; }
+  function umfasst(a, b) { return a[0] <= b[0] && a[1] <= b[1] && a[2] >= b[2] && a[3] >= b[3]; }
+
+  /* --- Luftbild als ein einziges Bild statt vieler Kacheln.
+     Der hessische Dienst lässt parallele Abrufe bis zu 15 Sekunden warten, ein
+     einzelnes großes Bild kommt in unter einer Sekunde. Amtliche Orthophotos
+     haben 20 cm je Pixel, mehr anzufordern bringt nur Datenmenge. */
+  var LUFTBILD = {
+    "Hessen": ["https://www.gds-srv.hessen.de/cgi-bin/lika-services/ogc-free-images.ows", "he_dop20_rgb", "Luftbild und Grenzen: HVBG"],
+    "Rheinland-Pfalz": ["https://geo4.service24.rlp.de/wms/rp_dop20.fcgi", "rp_dop20", "Luftbild und Grenzen &copy; GeoBasis-DE / LVermGeoRP, dl-de/by-2-0"]
+  };
+  function holeBild(land, b) {
+    var q = LUFTBILD[land], R = 6378137, rad = Math.PI / 180;
+    var x = function (l) { return l * rad * R; }, y = function (l) { return Math.log(Math.tan(Math.PI / 4 + l * rad / 2)) * R; };
+    var box = [x(b[1]), y(b[0]), x(b[3]), y(b[2])], breit = box[2] - box[0], hoch = box[3] - box[1];
+    var jePixel = Math.max(0.2 / Math.cos(b[0] * rad), breit / 2000, hoch / 2000);
+    var u = q[0] + "?service=WMS&request=GetMap&version=1.3.0&layers=" + q[1] + "&styles=&crs=EPSG:3857&format=image/jpeg&width=" +
+      Math.round(breit / jePixel) + "&height=" + Math.round(hoch / jePixel) + "&bbox=" + box.map(function (n) { return n.toFixed(2); }).join(",");
+    return new Promise(function (fertig, daneben) {
+      var offen = 0, zweit = null;
+      var versuch = function (zusatz) {
+        var img = new Image(); offen++;
+        img.alt = "";
+        img.onload = function () { clearTimeout(zweit); fertig({ img: img, b: b, jePixel: jePixel }); };
+        img.onerror = function () { if (!--offen) daneben(new Error("Luftbild nicht abrufbar")); };
+        img.src = u + zusatz;
+      };
+      versuch("");
+      zweit = setTimeout(function () { versuch("&versuch=2"); }, 2500);      /* hängt der Dienst, hilft ein zweiter Abruf */
+      setTimeout(function () { daneben(new Error("Zeit abgelaufen")); }, 5000);
+    });
+  }
+  function weltbild() {
+    return L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 22, maxNativeZoom: 19, attribution: "Esri, Maxar" });
+  }
+  /* Antwortet der Landesdienst nicht, kommt das Luftbild von Esri, gröber, aber nie eine leere Karte */
+  function ersatzBild(o) {
+    if (o !== objekte[aktuell] || !sat || sat.ersatz || !sat.addLayer) return;
+    sat.ersatz = weltbild(); sat.addLayer(sat.ersatz);
+  }
+  var bilder = [], bildUnterwegs = null;
+  function zeigeBild(x, o) {
+    if (o !== objekte[aktuell] || !sat) return;
+    x.ebene = L.imageOverlay(x.img, [[x.b[0], x.b[1]], [x.b[2], x.b[3]]], { attribution: LUFTBILD[o.land][2], className: "oc-luftbild" }).addTo(sat);
+    bilder.push(x);
+    if (bilder.length > 4) sat.removeLayer(bilder.shift().ebene);
+  }
+  function ladeBild() {
+    var o = objekte[aktuell];
+    if (!karte || !o || !LUFTBILD[o.land]) return;
+    var sicht = ausschnitt(karte.getBounds()), bedarf = 40075016.7 / 256 / Math.pow(2, karte.getZoom());
+    var reicht = function (x) { return umfasst(x.b, sicht) && x.jePixel <= Math.max(0.33, bedarf * 1.7); };
+    if (bilder.some(reicht) || bildUnterwegs && umfasst(bildUnterwegs, sicht)) return;
+    var weit = ausschnitt(karte.getBounds().pad(0.4));
+    bildUnterwegs = weit;
+    holeBild(o.land, weit).then(function (x) { zeigeBild(x, o); }, function () { ersatzBild(o); }).then(function () { if (bildUnterwegs === weit) bildUnterwegs = null; });
+  }
+
+  /* Alles, was von außen kommt, startet im Moment der Adresswahl, noch bevor die Karte steht */
+  function ladeVorab(o) {
+    if (!KATASTER[o.land]) return;
+    var b = [o.lat - 0.0011, o.lng - 0.0024, o.lat + 0.0011, o.lng + 0.0024];
+    o.vorabBereich = b;
+    o.vorabBild = holeBild(o.land, b);
+    o.vorabBild.catch(function () {});
+    ladeGebiet(b, KATASTER[o.land]).catch(function () {});
+  }
+  var gebiete = [];
+  function ladeGebiet(b, basis) {
+    var da = gebiete.filter(function (g) { return umfasst(g.b, b); })[0];
+    if (da) return da.p;
+    var g = { b: b };
+    g.p = Promise.all(["Flurstueck", "GebaeudeBauwerk", "Nutzung"].map(function (t) { return holeKataster(t, b, basis); })).then(function (r) {
+      [flurstuecke, gebaeude, strassen].forEach(function (ziel, i) { r[i].forEach(function (f) { ziel[f.id] = f; }); });
+      g.fertig = true;
+    });
+    g.p.catch(function () { gebiete = gebiete.filter(function (x) { return x !== g; }); });
+    gebiete.push(g);
+    return g.p;
+  }
+
+  /* Die Landesdienste lassen einzelne Abrufe hängen oder weisen sie ab. Nach 1,5 Sekunden
+     läuft deshalb ein zweiter Versuch mit, die erste Antwort zählt. Nach 9 Sekunden ist
+     Schluss, dann geht es mit dem Einzeichnen von Hand weiter. */
+  function holeText(u) {
+    return new Promise(function (fertig, daneben) {
+      var n = 0, offen = 0, ende = false, uhren = [], abbruch = new AbortController();
+      function schluss(tun, wert) { if (ende) return; ende = true; uhren.forEach(clearTimeout); tun(wert); abbruch.abort(); }
+      function versuch() {
+        if (ende || n >= 4) return;
+        n++; offen++;
+        fetch(u + (n > 1 ? "&versuch=" + n : ""), { signal: abbruch.signal })
+          .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+          .then(function (t) { if (t.indexOf("FeatureCollection") < 0) throw new Error("Katasterantwort unlesbar"); schluss(fertig, t); })
+          .catch(function (f) { offen--; if (ende) return; if (n < 4) uhren.push(setTimeout(versuch, 300)); else if (!offen) schluss(daneben, f); });
+      }
+      versuch();
+      uhren.push(setTimeout(versuch, 1500), setTimeout(versuch, 4000), setTimeout(function () { schluss(daneben, new Error("Zeit abgelaufen")); }, 9000));
+    });
+  }
   function holeKataster(typ, g, basis) {
-    var bbox = [g.getSouth(), g.getWest(), g.getNorth(), g.getEast()].map(function (x) { return x.toFixed(6); }).join(",");
+    var bbox = g.map(function (x) { return x.toFixed(6); }).join(",");
     var u = basis + "?service=WFS&version=2.0.0&request=GetFeature&typenames=ave:" + typ + "&count=1500" +
       "&srsName=urn:ogc:def:crs:EPSG::4326&bbox=" + bbox + ",urn:ogc:def:crs:EPSG::4326";
-    return fetch(u).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }).then(function (t) {
+    return holeText(u).then(function (t) {
       var x = new DOMParser().parseFromString(t, "text/xml"), ergebnis = [];
       if (!x.documentElement || x.documentElement.localName !== "FeatureCollection") throw new Error("Katasterantwort unlesbar");
       [].forEach.call(x.getElementsByTagNameNS("*", typ), function (f) {
@@ -244,13 +348,11 @@
   function ladeKataster() {
     var o = objekte[aktuell], basis = o && KATASTER[o.land];
     if (!basis || !karte || karte.getZoom() < 17) { zeichneKataster(); return; }
-    var b = karte.getBounds();
-    if (geladen.some(function (g) { return g.contains(b); })) { if (!o.begonnen) beginne(o); zeichneKataster(); return; }
-    var weit = b.pad(0.35);
+    var sicht = ausschnitt(karte.getBounds()), bekannt = gebiete.filter(function (g) { return umfasst(g.b, sicht); })[0];
+    if (bekannt && bekannt.fertig && o.begonnen) { zeichneKataster(); return; }
     laedt++; zeigeTipp();
-    Promise.all(["Flurstueck", "GebaeudeBauwerk", "Nutzung"].map(function (t) { return holeKataster(t, weit, basis); })).then(function (r) {
-      [flurstuecke, gebaeude, strassen].forEach(function (ziel, i) { r[i].forEach(function (f) { ziel[f.id] = f; }); });
-      geladen.push(weit); katasterFehler = false;
+    ladeGebiet(bekannt ? bekannt.b : ausschnitt(karte.getBounds().pad(0.35)), basis).then(function () {
+      katasterFehler = false;
     }).catch(function () { katasterFehler = true; }).then(function () {
       laedt--;
       if (o !== objekte[aktuell]) return;
@@ -460,7 +562,7 @@
       ebeneFlaechen = L.layerGroup().addTo(karte); ebeneEntwurf = L.layerGroup().addTo(karte);
 
       plan = L.tileLayer.wms("https://sgx.geodatenzentrum.de/wms_basemapde", {
-        layers: "de_basemapde_web_raster_farbe", format: "image/png", transparent: false, maxZoom: 22, tileSize: 512, detectRetina: true,
+        layers: "de_basemapde_web_raster_farbe", format: "image/png", transparent: false, maxZoom: 22, tileSize: 512,
         attribution: "Karte &copy; GeoBasis-DE / BKG"
       });
       karte.on("click", aufKarteGeklickt);
@@ -470,7 +572,7 @@
         schliesseAb();
       });
       karte.on("mousemove", function (e) { if (istZeichnen() && entwurf.length) { maus = e.latlng; zeichneEntwurf(); } });
-      karte.on("moveend", ladeKataster);
+      karte.on("moveend", function () { ordneSchilder(); ladeBild(); ladeKataster(); });
       $("objekt-karte").addEventListener("keydown", function (e) {
         if (!istZeichnen()) return;
         if (e.key === "Enter" && entwurf.length) { e.preventDefault(); schliesseAb(); }
@@ -488,18 +590,24 @@
     /* Amtliche Orthophotos mit 20 cm je Pixel, schärfer gibt es frei nicht.
        Außerhalb von Hessen und Rheinland-Pfalz das weltweite Bild von Esri. */
     if (sat) karte.removeLayer(sat);
-    var wms = function (url, ebene, quelle) {
-      return L.tileLayer.wms(url, { layers: ebene, format: "image/jpeg", version: "1.3.0", tileSize: 512, maxZoom: 22, detectRetina: true, attribution: quelle });
-    };
-    sat = o.land === "Hessen" ? wms("https://www.gds-srv.hessen.de/cgi-bin/lika-services/ogc-free-images.ows", "he_dop20_rgb", "Luftbild und Grenzen: HVBG")
-      : o.land === "Rheinland-Pfalz" ? wms("https://geo4.service24.rlp.de/wms/rp_dop20.fcgi", "rp_dop20", "Luftbild und Grenzen &copy; GeoBasis-DE / LVermGeoRP, dl-de/by-2-0")
-      : L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 22, maxNativeZoom: 19, attribution: "Esri, Maxar" });
+    bilder = []; bildUnterwegs = null;
+    sat = LUFTBILD[o.land] ? L.layerGroup()
+      : weltbild();
+    if (o.vorabBild) {
+      bildUnterwegs = o.vorabBereich;
+      o.vorabBild.then(function (x) { bildUnterwegs = null; zeigeBild(x, o); }, function () { bildUnterwegs = null; ersatzBild(o); });
+    }
     wechsleAnsicht(true);
     entwurf = []; maus = null; katasterFehler = false; schnee = false; $("ansicht-schnee").setAttribute("aria-pressed", "false");
     o.ohneKataster = !KATASTER[o.land];
     setzeModus(o.ohneKataster ? "gehweg" : "wahl");
     zeichneFlaechen(); zeigePflicht(); listeFlaechen();
-    setTimeout(function () { karte.invalidateSize(); ladeKataster(); }, 90);
+    setTimeout(function () { karte.invalidateSize(); ladeBild(); ladeKataster(); }, 30);
+    /* Die Hinweisleiste darüber kann ein- oder zweizeilig sein, die Karte gleicht das aus */
+    if (window.ResizeObserver && !$("objekt-karte").beobachtet) {
+      $("objekt-karte").beobachtet = new ResizeObserver(function () { if (karte) karte.invalidateSize({ pan: false }); });
+      $("objekt-karte").beobachtet.observe($("objekt-karte"));
+    }
   }
 
   function wechsleAnsicht(satellit) {
@@ -515,6 +623,7 @@
   /* ---------------------------------------------------- Werkzeuge wählen */
   function istZeichnen() { return modus !== "wahl"; }
   function setzeModus(m) {
+    if (m !== "wahl" && objekte[aktuell]) { objekte[aktuell].bestaetigt = true; objekte[aktuell].sucht = false; }
     modus = m; entwurf = []; maus = null;
     wurzel.querySelectorAll("[data-werkzeug]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-werkzeug") === m)); });
     $("oc-zeichenleiste").hidden = !istZeichnen();
@@ -535,14 +644,31 @@
     var o = objekte[aktuell]; if (!o.grund || !o.grund.length) return;
     o.ganz = o.ganz ? false : "neu"; setzeModus("wahl"); baueFlaechen(); zeigeTipp();
   });
+  $("oc-ja").addEventListener("click", function () { objekte[aktuell].bestaetigt = true; zeigeTipp(); zeichneKataster(); $("zu-schritt-3").focus({ preventScroll: true }); });
+  $("oc-nein").addEventListener("click", function () { objekte[aktuell].sucht = true; zeigeTipp(); zeichneKataster(); $("objekt-karte").focus({ preventScroll: true }); });
   $("oc-abbrechen").addEventListener("click", function () { setzeModus("wahl"); });
 
   function stufe(wert, richtung, min, max) { return Math.max(min, Math.min(max, Math.round((wert + richtung * 0.25) * 4) / 4)); }
-  wurzel.querySelectorAll("[data-breite]").forEach(function (b) {
-    b.addEventListener("click", function () {
-      var o = objekte[aktuell]; o.breite = stufe(o.breite, Number(b.getAttribute("data-breite")), 1, 5); baueFlaechen();
-    });
+  $("oc-breite").addEventListener("input", function () {
+    var o = objekte[aktuell]; o.breite = Number(this.value); zeigeQuerschnitt(o.breite); baueFlaechen();
   });
+  /* Querschnitt im Maßstab 56 Einheiten je Meter, die Person ist 1,70 m groß */
+  function zeigeQuerschnitt(b) {
+    var w = b * 56, rand = 30 + w, q = $("oc-quer");
+    $("oc-quer-frei").setAttribute("width", w);
+    $("oc-quer-schnee").setAttribute("transform", "translate(" + rand + " 0)");
+    $("oc-quer-mass").setAttribute("d", "M30 101v10M30 106H" + rand + "M" + rand + " 101v10");
+    var n = b < 1.5 ? 1 : b < 2.5 ? 2 : 3;
+    q.querySelectorAll("[data-person]").forEach(function (p, i) {
+      p.setAttribute("opacity", i < n ? 1 : 0);
+      p.setAttribute("transform", "translate(" + (30 + Math.min(w, 150) * (i + 1) / (n + 1) + (i - (n - 1) / 2) * 6) + " 0)");
+    });
+    $("oc-breite").value = b;
+    $("oc-breite").setAttribute("aria-valuetext", formatM(b).replace(" m", " Meter"));
+    $("oc-breite-wert").textContent = formatM(b);
+    $("oc-breite-sinn").textContent = n === 1 ? "Platz für eine Person" : n === 2 ? "Platz für zwei Personen" : "Platz für drei Personen";
+  }
+
   wurzel.querySelectorAll("[data-linienbreite]").forEach(function (b) {
     b.addEventListener("click", function () {
       var l = LINIEN[modus]; if (!l) return;
@@ -613,10 +739,10 @@
     var o = objekte[aktuell], waehlbar = modus === "wahl", linie = satellitAn && !schnee ? "#FFFFFF" : "#16303F";
     werte(flurstuecke).forEach(function (f) {
       if (!beruehrt(f.kasten, sicht) || o.parzellen.indexOf(f.id) > -1) return;
-      var l = L.polygon(zuLatLng(f.geo), { pane: "kataster", interactive: waehlbar, color: linie, weight: 1, opacity: 0.45, fillColor: "#FFFFFF", fillOpacity: 0.001 });
+      var l = L.polygon(zuLatLng(f.geo), { pane: "kataster", interactive: waehlbar, color: linie, weight: o.sucht && /\d/.test(f.lage) ? 2.5 : 1, opacity: o.sucht ? 1 : 0.45, fillColor: "#FFB01F", fillOpacity: o.sucht && /\d/.test(f.lage) ? 0.18 : 0.001 });
       if (waehlbar) {
-        l.on("mouseover", function () { if (/\d/.test(f.lage)) l.setStyle({ fillOpacity: 0.25, weight: 2, opacity: 1 }); });
-        l.on("mouseout", function () { l.setStyle({ fillOpacity: 0.001, weight: 1, opacity: 0.45 }); });
+        l.on("mouseover", function () { if (/\d/.test(f.lage)) l.setStyle({ fillOpacity: 0.45, weight: 3, opacity: 1 }); });
+        l.on("mouseout", function () { l.setStyle({ fillOpacity: o.sucht && /\d/.test(f.lage) ? 0.18 : 0.001, weight: o.sucht ? 2.5 : 1, opacity: o.sucht ? 1 : 0.45 }); });
         l.on("click", function (e) { L.DomEvent.stop(e); karte.scrollWheelZoom.enable(); schalteFlurstueck(f, e.latlng); });
       }
       l.addTo(ebeneKataster);
@@ -633,9 +759,15 @@
 
   function schalteFlurstueck(f, stelle) {
     var o = objekte[aktuell], i = o.parzellen.indexOf(f.id);
-    if (i < 0 && istStrasse([stelle.lng, stelle.lat])) { zeigeTipp("Das ist öffentliche Straße. Tippen Sie auf Ihr Grundstück oder zeichnen Sie den Gehweg selbst ein."); return; }
+    if (i < 0 && istStrasse([stelle.lng, stelle.lat])) { zeigeTipp("Das ist die Straße. Tippen Sie Ihr Haus an."); return; }
+    if (i > -1 && !o.bestaetigt) { o.sucht = false; zeigeTipp(); return; }
     if (i > -1 && o.parzellen.length === 1) { zeigeTipp("Das ist Ihr Grundstück. Tippen Sie auf ein anderes, um es zusätzlich aufzunehmen."); return; }
-    if (o.geraten && i < 0) { o.parzellen = []; o.geraten = false; }      /* Schätzung ersetzen statt ergänzen */
+    /* Solange das Grundstück nicht bestätigt ist, ersetzt ein Tipp die Auswahl. Danach kommt es dazu. */
+    if (!o.bestaetigt && i < 0) {
+      o.parzellen = [f.id]; o.geraten = false; o.sucht = false;
+      berechnePflicht(); zeigeTipp();
+      return;
+    }
     if (i > -1) o.parzellen.splice(i, 1); else o.parzellen.push(f.id);
     if (!o.breite) o.breite = 1.5;
     berechnePflicht();
@@ -677,6 +809,20 @@
       t.addTo(ebeneFlaechen);
     });
     if (waehlbar) o.extras.forEach(griffe);
+    ordneSchilder();
+  }
+
+  /* Längenschilder dürfen sich nicht überdecken: das längere Stück behält sein Schild,
+     die übrigen Längen stehen weiter in der Liste und erscheinen beim Heranzoomen. */
+  function ordneSchilder() {
+    var belegt = [];
+    Array.prototype.slice.call(wurzel.querySelectorAll("#objekt-karte .oc-masse")).map(function (e) {
+      e.classList.remove("oc-masse--weg");
+      return { e: e, r: e.getBoundingClientRect(), n: parseFloat(e.textContent.replace(/[^\d,]/g, "").replace(",", ".")) || 0 };
+    }).sort(function (a, b) { return b.n - a.n; }).forEach(function (x) {
+      var frei = belegt.every(function (q) { return x.r.right + 4 < q.left || x.r.left - 4 > q.right || x.r.bottom + 4 < q.top || x.r.top - 4 > q.bottom; });
+      if (frei) belegt.push(x.r); else x.e.classList.add("oc-masse--weg");
+    });
   }
 
   /* Selbst Gezeichnetes lässt sich an den Ecken nachziehen */
@@ -738,8 +884,10 @@
         t = laedt && !(o && o.begonnen) ? "Wir suchen Ihr Grundstück und die Straße davor …"
           : !o || !o.parzellen.length ? "Tippen Sie Ihr Grundstück an."
           : !o.seiten.length ? "An diesem Grundstück liegt keine Straße. Zeichnen Sie den Gehweg selbst ein."
-          : o.geraten ? "Ohne genaue Hausnummer können wir nur schätzen. Tippen Sie Ihr Grundstück an."
-          : "Das ist der Gehweg vor Ihrem Grundstück. Falsches Haus? Tippen Sie das richtige an.";
+          : o.sucht ? "Tippen Sie auf der Karte Ihr Haus an."
+          : o.geraten ? "Wir kennen die Hausnummer nicht genau. Ist das Ihr Grundstück?"
+          : !o.bestaetigt ? "Ist das Ihr Grundstück?"
+          : "Passt der Gehweg? Dann auf „Weiter“.";
       } else if (LINIEN[modus]) {
         t = o && o.ohneKataster && !entwurf.length && modus === "gehweg" ? "Hier sind keine Grundstücksgrenzen abrufbar. Klicken Sie den Gehweg entlang."
           : entwurf.length < 2 ? LINIEN[modus].tipp : "Weiter klicken oder übernehmen.";
@@ -747,7 +895,12 @@
         t = entwurf.length < 3 ? "Umranden Sie, was nicht geräumt werden soll, zum Beispiel eine Wiese." : "Weiter klicken oder aussparen.";
       } else t = entwurf.length < 3 ? "Ecken der Fläche nacheinander anklicken." : "Auf den ersten Punkt klicken oder übernehmen.";
     }
-    var e = $("karte-tipp"); if (e.textContent !== t) e.textContent = t;
+    $("oc-frage").hidden = !!fest || modus !== "wahl" || !o || !o.parzellen.length || !!o.bestaetigt || !!o.sucht;
+    var e = $("karte-tipp"), leiste = $("oc-fuss");
+    if (e.textContent === t) return;
+    e.textContent = t;
+    /* Neuer Hinweis: Leiste blitzt kurz auf, damit der Blick hingeht */
+    leiste.classList.remove("oc-fuss--neu"); void leiste.offsetWidth; leiste.classList.add("oc-fuss--neu");
   }
 
   function schliesseAb() {
@@ -780,7 +933,7 @@
   function zeigePflicht() {
     var o = objekte[aktuell], liste = $("oc-seiten"), namen = {};
     $("oc-pflicht").hidden = !!o.ohneKataster;
-    $("oc-breite-wert").textContent = formatM(o.breite || 1.5);
+    zeigeQuerschnitt(o.breite || 1.5);
     $("oc-regel").textContent = o.regel || "";
     $("oc-ganz").hidden = !!o.ohneKataster;
     $("oc-ganz").setAttribute("aria-pressed", String(!!o.ganz));
@@ -789,14 +942,27 @@
     var zaehler = {}, fokus = document.activeElement && document.activeElement.getAttribute("data-seite-nr");
     liste.innerHTML = (o.seiten || []).map(function (x, i) {
       zaehler[x.name] = (zaehler[x.name] || 0) + 1;
-      var f = o.flaechen.filter(function (y) { return y.id === "p" + x.schluessel; })[0];
       return '<li><button type="button" class="oc-seite" role="checkbox" aria-checked="' + x.an + '" data-seite-nr="' + i + '"><span class="oc-haken" aria-hidden="true"></span><span class="oc-seite-name">' +
-        LVK.sicher(x.name) + (namen[x.name] > 1 ? ", Seite " + zaehler[x.name] : "") + "<small>" + formatL(x.lm) + " entlang" + (x.weg ? ", Weg" : "") + '</small></span><span class="flaeche-qm">' + (f ? formatQm(f.qm) + " m²" : "") + "</span></button></li>";
+        LVK.sicher(x.name) + (namen[x.name] > 1 ? ", Seite " + zaehler[x.name] : "") + (x.weg ? "<small>Weg</small>" : "") + '</span><span class="flaeche-qm">' + formatL(x.lm) + "</span></button></li>";
     }).join("") || '<li class="oc-leer">' + (o.begonnen ? "Keine Straßenseite gefunden" : "Wird ermittelt …") + "</li>";
     liste.querySelectorAll("[data-seite-nr]").forEach(function (b) {
       b.addEventListener("click", function () { schalteSeite(o.seiten[Number(b.getAttribute("data-seite-nr"))]); });
     });
     if (fokus) { var wieder = liste.querySelector('[data-seite-nr="' + fokus + '"]'); if (wieder) wieder.focus(); }
+  }
+
+  /* Summe zählt sichtbar auf den neuen Wert, für Vorlesegeräte steht sofort der Endwert da */
+  var zaehlStand = 0, zaehlLauf = 0;
+  function zaehle(ziel) {
+    var von = zaehlStand, start = performance.now(), lauf = ++zaehlLauf, zahl = $("summe-text");
+    zaehlStand = ziel; $("summe-laut").textContent = formatQm(ziel) + " Quadratmeter";
+    if (ruhigeBewegung || von === ziel) { zahl.textContent = formatQm(ziel); return; }
+    (function bild(t) {
+      if (lauf !== zaehlLauf) return;
+      var a = Math.min(1, Math.max(0, (t - start) / 500));
+      zahl.textContent = formatQm(von + (ziel - von) * (1 - Math.pow(1 - a, 3)));
+      if (a < 1) requestAnimationFrame(bild);
+    })(start);
   }
 
   function listeFlaechen() {
@@ -819,7 +985,16 @@
         baueFlaechen(); zeigeTipp();
       });
     });
-    $("summe-text").textContent = f.length ? summeText(f) : "Noch keine Fläche";
+    var qm = Math.round(f.reduce(function (s, x) { return s + x.qm; }, 0)), weg = f.filter(function (x) { return x.art === "Gehweg"; }).reduce(function (s, x) { return s + x.lm; }, 0);
+    zaehle(qm);
+    $("summe-teile").textContent = !f.length ? "Noch nichts ausgewählt" :
+      [weg ? formatL(weg) + " Gehweg" : ""].concat(extra.map(function (x) { return x.art; }).filter(function (a, i, l) { return a !== "Gehweg" && l.indexOf(a) === i; })).filter(Boolean).join(" + ");
+    /* Was schon dabei ist, steht direkt auf der Kachel */
+    wurzel.querySelectorAll("[data-art]").forEach(function (k) {
+      if (!k.classList.contains("oc-modus")) return;
+      var m = extra.filter(function (x) { return x.art === k.getAttribute("data-art"); }).reduce(function (s, x) { return s + x.qm; }, 0);
+      k.toggleAttribute("data-drin", m > 0); k.querySelector("small").textContent = m > 0 ? formatQm(m) + " m²" : k.getAttribute("data-hinweis");
+    });
     $("zu-schritt-3").disabled = f.length === 0;
   }
 

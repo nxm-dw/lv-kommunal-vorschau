@@ -43,11 +43,11 @@
     bereitschaft: { schl: "gering",  wort: "Bereitschaft",  hero: "Winterdienst in Bereitschaft" },
     keiner:       { schl: "keins",   wort: "Kein Einsatz",  hero: "Aktuell kein Einsatz" }
   };
-  /* Name, Breite, Länge, Seite der Beschriftung */
+  /* Name, Breite, Länge */
   var ORTE = [
-    ["Taunusstein", 50.1430, 8.1530, "r"], ["Idstein", 50.2189, 8.2704, "r"], ["Bad Schwalbach", 50.1408, 8.0703, "l"],
-    ["Bad Camberg", 50.2985, 8.2669, "r"], ["Wiesbaden", 50.0826, 8.2400, "r"], ["Limburg", 50.3833, 8.0667, "r"],
-    ["Mainz", 49.9929, 8.2473, "r"], ["Frankfurt", 50.1109, 8.6821, "o"], ["Offenbach", 50.0956, 8.7761, "u"]
+    ["Taunusstein", 50.1430, 8.1530], ["Idstein", 50.2189, 8.2704], ["Bad Schwalbach", 50.1408, 8.0703],
+    ["Bad Camberg", 50.2985, 8.2669], ["Wiesbaden", 50.0826, 8.2400], ["Limburg", 50.3833, 8.0667],
+    ["Mainz", 49.9929, 8.2473], ["Frankfurt", 50.1109, 8.6821], ["Offenbach", 50.0956, 8.7761]
   ];
 
   function uhrzeit(iso) {
@@ -140,7 +140,7 @@
 
       var orte = ORTE.map(function (o) {
         var g = d.gebiete.filter(function (x) { return x.name === o[0]; })[0];
-        var w = welt(o[1], o[2]); return { name: o[0], x: w.x, y: w.y, seite: o[3], n: g ? g.unterwegs : 0 };
+        var w = welt(o[1], o[2]); return { name: o[0], x: w.x, y: w.y, n: g ? g.unterwegs : 0 };
       });
 
       /* --- Fahrzeuge auf die nächste größere Straße setzen */
@@ -168,12 +168,12 @@
             var t = Math.max(0, Math.min(1, ((z.x - a.x) * dx + (z.y - a.y) * dy) / ((dx * dx + dy * dy) || 1)));
             var x = a.x + dx * t, y = a.y + dy * t, e = Math.hypot(x - z.x, y - z.y) * w.g;
             /* Abstand zu schon gesetzten Fahrzeugen halten */
-            wagen.forEach(function (v) { var n = Math.hypot(x - v.mx, y - v.my); if (n < 2.6 * k.km) e += (2.6 * k.km - n) * 1.6; });
+            wagen.forEach(function (v) { var n = Math.hypot(x - v.mx, y - v.my); if (n < 5 * k.km) e += (5 * k.km - n) * 1.6; });
             if (!best || e < best.e) best = { e: e, w: w, s: w.l[i - 1] + t * (w.l[i] - w.l[i - 1]), x: x, y: y };
           }
         });
         if (!best) return;
-        var r = 2.1 * k.km, von = Math.max(0, best.s - r), bis = Math.min(best.w.lang, best.s + r);
+        var r = 1.3 * k.km, von = Math.max(0, best.s - r), bis = Math.min(best.w.lang, best.s + r);
         wagen.push({ w: best.w, von: von, bis: bis, mx: best.x, my: best.y, takt: 15000 + (nr * 2713) % 7000, vers: (nr * 0.381) % 1 });
       });
       /* Ort im Streckenabschnitt: hin, kurz stehen, zurück */
@@ -186,8 +186,11 @@
       /* --- Kamera */
       var W = 0, H = 0, dpr = 1, kam = { x: 0, y: 0, z: 0.01 }, ziel = null, fokus = heimat || null, ruhe = null, kanvasRuhe = document.createElement("canvas");
       function breit() { return getComputedStyle(huelle).position === "absolute"; }
+      /* rechte Kante der Textspalte: links davon soll nichts Wichtiges liegen */
+      function textrand() { return $("lage-orte").getBoundingClientRect().right - huelle.getBoundingClientRect().left; }
+      function wagenmass() { return !breit() ? .66 : W < 1200 ? .78 : 1; }
       function rahmen() {
-        return breit() ? { l: W * 0.5, r: W - 70, o: 80, u: H - 210 } : { l: 62, r: W - 58, o: 46, u: H - 62 };
+        return breit() ? { l: textrand() + 80, r: W - 70, o: 80, u: H - 210 } : { l: 62, r: W - 58, o: 46, u: H - 62 };
       }
       function ansicht(name) {
         var r = rahmen(), b = r.r - r.l, h = r.u - r.o, z, cx, cy;
@@ -196,9 +199,11 @@
         z = Math.min(b / (x1 - x0), h / (y1 - y0)); cx = (x0 + x1) / 2; cy = (y0 + y1) / 2;
         var o = name && orte.filter(function (q) { return q.name === name; })[0];
         if (o) { z *= 1.9; cx = o.x; cy = o.y; }
-        z = Math.max(z, W / B, H / BH);
+        /* Auf breiten Schirmen darf die Karte erst hinter der Textspalte beginnen, dort ist es ohnehin dunkel */
+        var frei = breit() ? textrand() * .55 : 0;
+        z = Math.max(z, (W - frei) / B, H / BH);
         var k2 = { z: z, x: cx - (r.l + b / 2) / z, y: cy - (r.o + h / 2) / z };
-        k2.x = Math.max(0, Math.min(B - W / z, k2.x)); k2.y = Math.max(0, Math.min(BH - H / z, k2.y));
+        k2.x = Math.max(-frei / z, Math.min(B - W / z, k2.x)); k2.y = Math.max(0, Math.min(BH - H / z, k2.y));
         return k2;
       }
       function groesse() {
@@ -222,11 +227,33 @@
         strich(P.primary, "rgba(6,20,30,.45)", 2.8); strich(P.primary, "rgba(232,244,251,.55)", 1.3);
         strich(P.trunk, "rgba(6,20,30,.5)", 3.8); strich(P.trunk, "rgba(240,248,252,.75)", 1.9);
         strich(P.autobahn, "rgba(6,20,30,.65)", 5.6); strich(P.autobahn, "#FFFFFF", 3);
+        if (kam.x < 0) {
+          c.setTransform(dpr, 0, 0, dpr, 0, 0);
+          var x0 = -kam.x * kam.z, v = c.createLinearGradient(x0, 0, x0 + 260, 0);
+          v.addColorStop(0, "#0A1822"); v.addColorStop(1, "rgba(10,24,34,0)");
+          c.fillStyle = "#0A1822"; c.fillRect(0, 0, x0 + 1, H); c.fillStyle = v; c.fillRect(x0, 0, 260, H);
+        }
         schilder(c, g);
+        /* Ortspunkte liegen unter den Fahrzeugen, damit sie keines verdecken */
+        c.setTransform(dpr, 0, 0, dpr, 0, 0);
+        orte.forEach(function (o) {
+          if (knoepfe[orte.indexOf(o)].hidden) return;
+          var x = (o.x - kam.x) * kam.z, y = (o.y - kam.y) * kam.z, q = o.name === fokus ? 7 : 5;
+          [[q + 2, "#0A1822"], [q + .6, "#FFFFFF"], [q - 1.6, "#0B7FC4"]].forEach(function (a) { c.fillStyle = a[1]; c.beginPath(); c.arc(x, y, a[0], 0, 7); c.fill(); });
+        });
       }
       var SCHILD = [["A 3", 50.335, 8.16], ["A 66", 50.072, 8.43], ["A 3", 50.06, 8.5], ["A 5", 50.24, 8.66], ["A 61", 49.97, 7.95], ["A 45", 50.4, 8.75]];
       function schilder(c, g) {
         c.setTransform(dpr, 0, 0, dpr, 0, 0); c.font = "700 " + 10.5 * Math.max(g, .86) + "px " + getComputedStyle(box).fontFamily; c.textAlign = "center"; c.textBaseline = "middle";
+        schildLage().forEach(function (q) {
+          var w = c.measureText(q.t).width + 11, x = q.x, y = q.y;
+          c.fillStyle = "#FFFFFF"; rund(c, x - w / 2 - 1.5, y - 9.5, w + 3, 19, 5); c.fill();
+          c.fillStyle = "#0A4E9B"; rund(c, x - w / 2, y - 8, w, 16, 3.5); c.fill();
+          c.fillStyle = "#FFFFFF"; c.fillText(q.t, x, y + .5);
+        });
+      }
+      function schildLage() {
+        var r = [];
         SCHILD.forEach(function (s) {
           var z = welt(s[1], s[2]), b = null;
           autobahn.forEach(function (a) {
@@ -234,12 +261,11 @@
             a.p.forEach(function (q) { var e = Math.hypot(q.x - z.x, q.y - z.y); if (!b || e < b.e) b = { e: e, x: q.x, y: q.y }; });
           });
           if (!b || b.e > 9 * k.km) return;
-          var x = (b.x - kam.x) * kam.z, y = (b.y - kam.y) * kam.z, w = c.measureText(s[0]).width + 11;
-          if (breit() && x < W * 0.46) return;
-          c.fillStyle = "#FFFFFF"; rund(c, x - w / 2 - 1.5, y - 9.5, w + 3, 19, 5); c.fill();
-          c.fillStyle = "#0A4E9B"; rund(c, x - w / 2, y - 8, w, 16, 3.5); c.fill();
-          c.fillStyle = "#FFFFFF"; c.fillText(s[0], x, y + .5);
+          var x = (b.x - kam.x) * kam.z, y = (b.y - kam.y) * kam.z;
+          if (breit() && x < textrand() + 30) return;
+          r.push({ t: s[0], x: x, y: y });
         });
+        return r;
       }
       function rund(c, x, y, w, h, r) {
         c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
@@ -274,7 +300,7 @@
           if (!ruhe) { grund(kanvasRuhe.getContext("2d")); ruhe = true; }
           ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(kanvasRuhe, 0, 0);
         }
-        var g = (breit() ? 1 : .66), s2 = dpr * g;
+        var g = wagenmass(), s2 = dpr * g;
         wagen.forEach(function (v, i) {
           var o = ort(v, zeit), p = auf(v.w, o.s), q = auf(v.w, o.s + o.r * 0.22 * k.km), h = auf(v.w, o.s - o.r * 0.22 * k.km);
           /* Geräumte Spur hinter dem Fahrzeug */
@@ -295,26 +321,69 @@
 
       /* --- Ortsmarken: echte Knöpfe über der Karte */
       marken.innerHTML = orte.map(function (o) {
-        return '<button type="button" class="lage-marke" data-seite="' + o.seite + '" data-ort="' + esc(o.name) + '" aria-pressed="false" aria-label="' +
-          esc(o.name) + ", " + o.n + (o.n === 1 ? " Fahrzeug" : " Fahrzeuge") + '"><i></i><span>' + esc(o.name) + "<b>" + o.n + "</b></span></button>";
+        var n = o.n + (o.n === 1 ? " Fahrzeug" : " Fahrzeuge");
+        return '<button type="button" class="lage-marke" data-ort="' + esc(o.name) + '" aria-pressed="false" aria-label="' +
+          esc(o.name) + ", " + n + '"><em></em><span>' + esc(o.name) + "<b>" + n + "</b></span></button>";
       }).join("");
       var knoepfe = marken.querySelectorAll("button");
       function setzeMarken() {
-        knoepfe[2].setAttribute("data-seite", breit() ? "l" : "ur");   /* Bad Schwalbach liegt am Handy zu nah am Rand */
         orte.forEach(function (o, i) {
-          var x = (o.x - kam.x) * kam.z, y = (o.y - kam.y) * kam.z, r = rahmen();
+          var x = (o.x - kam.x) * kam.z, y = (o.y - kam.y) * kam.z;
           knoepfe[i].style.transform = "translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px)";
-          knoepfe[i].hidden = x < (breit() ? r.l - 120 : 4) || x > W - 4 || y < 12 || y > (breit() ? H - 130 : H - 8);
-          /* Schilder, die über den Kartenrand ragen würden, ganz weglassen statt anschneiden */
-          if (!knoepfe[i].hidden) {
-            var k = box.getBoundingClientRect(), m = (knoepfe[i].querySelector("span") || knoepfe[i]).getBoundingClientRect();
-            if (m.right > k.right - 2 || m.left < k.left + 2) knoepfe[i].hidden = true;
-          }
+          knoepfe[i].hidden = x < 4 || x > W - 4 || y < 12 || y > (breit() ? H - 130 : H - 8);
         });
+        marken.toggleAttribute("data-faehrt", !!ziel);
+        if (!ziel) ordneSchilder();
+      }
+      /* Sucht für jedes Ortsschild einen Platz, an dem auf der ganzen Fahrstrecke kein
+         Fahrzeug darunter durchfährt. Reicht der Platz am Punkt nicht, rückt das
+         Schild ab und eine Linie zeigt auf den Ort. */
+      function ordneSchilder() {
+        var g = wagenmass(), wege2 = [], sperre = [], k0 = huelle.getBoundingClientRect(), treffer = 0;
+        wagen.forEach(function (v) {
+          for (var j = 0; j <= 8; j++) { var p = auf(v.w, v.von + (v.bis - v.von) * j / 8); wege2.push({ x: (p.x - kam.x) * kam.z, y: (p.y - kam.y) * kam.z, r: 23 * g }); }
+        });
+        if (breit()) box.querySelectorAll(".lage-innen > *, .lage-fuss").forEach(function (e) {
+          var q = e.getBoundingClientRect(); if (q.width) sperre.push({ l: q.left - k0.left, r: q.right - k0.left + 14, o: q.top - k0.top - 6, u: q.bottom - k0.top + 6 });
+        });
+        box.querySelectorAll(".lage-knopf:not([hidden])").forEach(function (e) {
+          var q = e.getBoundingClientRect(); sperre.push({ l: q.left - k0.left - 6, r: q.right - k0.left + 6, o: q.top - k0.top - 6, u: q.bottom - k0.top + 6 });
+        });
+        var tafeln = schildLage().map(function (q) { return { l: q.x - 21, r: q.x + 21, o: q.y - 12, u: q.y + 12 }; });
+        var schneidet = function (a, b, m) { return a.l < b.r + m && a.r > b.l - m && a.o < b.u + m && a.u > b.o - m; };
+        var gesetzt = [];
+        orte.map(function (o, i) { return { o: o, i: i }; }).sort(function (a, b) { return (b.o.name === fokus) - (a.o.name === fokus) || b.o.n - a.o.n; }).forEach(function (e) {
+          var kn = knoepfe[e.i]; if (kn.hidden) return;
+          var sp = kn.querySelector("span"), w = sp.offsetWidth, h = sp.offsetHeight, x = (e.o.x - kam.x) * kam.z, y = (e.o.y - kam.y) * kam.z, best = null;
+          [11, 24, 38, 54, 72, 92, 115].forEach(function (ab, stufe) {
+            for (var n = 0; n < 16; n++) {
+              var wi = n * Math.PI / 8, cx = Math.cos(wi), cy = Math.sin(wi);
+              /* Mitte des Schildes so, dass sein Rand genau „ab“ Pixel vom Punkt entfernt ist */
+              var mx = cx * (ab + w / 2), my = cy * (ab + h / 2), q = { l: x + mx - w / 2, r: x + mx + w / 2, o: y + my - h / 2, u: y + my + h / 2 };
+              var kosten = stufe * 3 + (Math.abs(cy) > .1 ? 1 : 0) + (cx < 0 ? .5 : 0), fz = 0;
+              if (q.l < 6 || q.r > W - 6 || q.o < 6 || q.u > H - 6 || sperre.some(function (z) { return schneidet(q, z, 0); })) continue;
+              if (gesetzt.some(function (z) { return schneidet(q, z, 6); })) continue;
+              tafeln.forEach(function (z) { if (schneidet(q, z, 0)) kosten += 20; });
+              wege2.forEach(function (z) { var dx = Math.max(q.l - z.x, 0, z.x - q.r), dy = Math.max(q.o - z.y, 0, z.y - q.u); if (dx * dx + dy * dy < z.r * z.r) fz++; });
+              orte.forEach(function (z) { var zx = (z.x - kam.x) * kam.z, zy = (z.y - kam.y) * kam.z; if (zx > q.l - 7 && zx < q.r + 7 && zy > q.o - 7 && zy < q.u + 7) kosten += 40; });
+              kosten += fz * 25;
+              if (!best || kosten < best.k) best = { k: kosten, q: q, fz: fz, mx: mx, my: my };
+            }
+          });
+          if (!best) { kn.hidden = true; return; }
+          treffer += best.fz; gesetzt.push(best.q);
+          sp.style.transform = "translate(" + (best.mx - w / 2).toFixed(1) + "px," + (best.my - h / 2).toFixed(1) + "px)";
+          /* Linie vom Punkt zum nächstgelegenen Rand des Schildes */
+          var rx = Math.max(best.q.l + 6, Math.min(x, best.q.r - 6)) - x, ry = Math.max(best.q.o, Math.min(y, best.q.u)) - y;
+          if (ry === 0) rx = (rx > 0 ? best.q.l : best.q.r) - x;
+          var em = kn.querySelector("em"), lang = Math.hypot(rx, ry);
+          em.style.width = (lang > 14 ? lang : 0) + "px"; em.style.transform = "rotate(" + Math.atan2(ry, rx) + "rad)";
+        });
+        marken.setAttribute("data-treffer", treffer);
       }
       function waehle(name) {
         fokus = fokus === name ? null : name;
-        zeigeWahl();
+        ruhe = null; zeigeWahl();
         var b = ansicht(fokus);
         if (sparsam) { kam = b; ruhe = null; setzeMarken(); male(0); }
         else { ziel = { a: kam, b: b, ab: performance.now() }; if (!laeuft) einzeln(); }

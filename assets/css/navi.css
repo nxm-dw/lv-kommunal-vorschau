@@ -124,3 +124,7 @@
    nur der Hintergrund wechselt. So springt nichts. */
 .kopf, .kopf--fest { padding: .75rem 0; transition: background .25s, box-shadow .25s; }
 .kopf .kopf-logo img, .kopf--fest .kopf-logo img { height: 38px; transition: none; }
+
+/* Der Seiteninhalt bildet eine eigene Ebene. So kann nichts darin (Karte, Werkzeuge,
+   Vorschlagslisten) über der Kopfzeile und ihren Ausklappfeldern liegen, egal welcher z-index. */
+main { isolation: isolate; }
