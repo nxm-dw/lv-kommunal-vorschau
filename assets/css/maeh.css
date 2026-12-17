@@ -324,7 +324,7 @@
 .ort-h1 { hyphens: manual; }
 .ort-gitter { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(2rem, 5vw, 4.5rem); align-items: start; }
 .ort-kurz { background: var(--gras-licht); border-radius: 20px; padding: clamp(1.3rem, 2.6vw, 2rem); border-left: 4px solid var(--gras); }
-.ort-kurz-kopf { font-family: var(--mono); font-size: .7rem; letter-spacing: .16em; text-transform: uppercase; color: var(--gras-tief); margin-bottom: .9rem; }
+.ort-kurz-kopf { font-family: var(--mono); font-size: .7rem; letter-spacing: .16em; text-transform: uppercase; color: #00608A; margin-bottom: .9rem; }
 .ort-kurz p:not(.ort-kurz-kopf) { font-size: .98rem; line-height: 1.6; color: var(--nacht); }
 @media (max-width: 900px) { .ort-gitter { grid-template-columns: minmax(0, 1fr); } }
 

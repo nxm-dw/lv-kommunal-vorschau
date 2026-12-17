@@ -534,3 +534,5 @@ html:not(.js) .achse { display: none; }
   .tor:not(.tor--sparsam) .tor-marke { animation-name: tor-auf; }
 }
 @media (prefers-reduced-motion: reduce) { .tor .tor-marke { animation: none; } }
+
+.zusammen { white-space: nowrap; }

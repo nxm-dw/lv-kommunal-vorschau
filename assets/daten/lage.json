@@ -1,19 +1,58 @@
 {
   "stand": "2026-11-24T05:40:00+01:00",
   "demo": true,
+  "verzoegerung": 15,
   "einsatz": "laeuft",
   "seit": "02:40",
-  "fahrzeuge": { "unterwegs": 17, "gesamt": 29 },
+  "fahrzeuge": {
+    "unterwegs": 17,
+    "gesamt": 29
+  },
   "gebiete": [
-    { "name": "Taunusstein", "unterwegs": 6 },
-    { "name": "Idstein", "unterwegs": 3 },
-    { "name": "Wiesbaden", "unterwegs": 5 },
+    { "name": "Taunusstein", "unterwegs": 4 },
+    { "name": "Idstein", "unterwegs": 2 },
+    { "name": "Bad Schwalbach", "unterwegs": 1 },
+    { "name": "Bad Camberg", "unterwegs": 1 },
+    { "name": "Wiesbaden", "unterwegs": 3 },
     { "name": "Limburg", "unterwegs": 1 },
-    { "name": "Mainz", "unterwegs": 2 }
+    { "name": "Mainz", "unterwegs": 2 },
+    { "name": "Frankfurt", "unterwegs": 2 },
+    { "name": "Offenbach", "unterwegs": 1 }
+  ],
+  "standorte": [
+    [50.14, 8.16],
+    [50.16, 8.19],
+    [50.12, 8.13],
+    [50.18, 8.16],
+    [50.22, 8.28],
+    [50.24, 8.25],
+    [50.14, 8.07],
+    [50.3, 8.25],
+    [50.08, 8.25],
+    [50.06, 8.22],
+    [50.1, 8.28],
+    [50.38, 8.07],
+    [50.0, 8.25],
+    [49.98, 8.22],
+    [50.12, 8.67],
+    [50.1, 8.61],
+    [50.1, 8.76]
   ],
   "prognose": [
-    { "tag": "Heute Nacht", "prozent": 85, "text": "Reifglätte ab etwa 3\u00a0Uhr" },
-    { "tag": "Morgen Nacht", "prozent": 55, "text": "Überfrierende Nässe\u00a0möglich" },
-    { "tag": "Übermorgen", "prozent": 15, "text": "Plusgrade, eher\u00a0trocken" }
+    {
+      "tag": "Heute Nacht",
+      "prozent": 85,
+      "text": "Reifglätte ab etwa 3 Uhr"
+    },
+    {
+      "tag": "Morgen Nacht",
+      "prozent": 55,
+      "text": "Überfrierende Nässe möglich"
+    },
+    {
+      "tag": "Übermorgen",
+      "prozent": 15,
+      "text": "Plusgrade, eher trocken"
+    }
   ]
 }
